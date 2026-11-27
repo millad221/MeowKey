@@ -51,6 +51,12 @@ public struct ActivityOutput
     public float KneadBlend;
     public float StretchBlend;
     public float Snore;
+    /// <summary>0..1: frightened (ears flat, fur and tail puffed, leaning away, maybe a hiss).</summary>
+    public float Fear;
+    /// <summary>Which way to lean away from the fright (-1 or +1).</summary>
+    public float FearSide;
+    /// <summary>Its name was just called: looks at you, happy and a little coy.</summary>
+    public bool Called;
     public PawRequest? Paw;
 
     public static ActivityOutput Calm => new() { BreathRate = 1f, TailSway = 1f, TailSpeed = 1f };
@@ -95,6 +101,12 @@ public sealed class ActivityMachine
     private float _clock;
     private Hand _groomHand;
 
+    // Fright: only now and then, and less each time it happens again soon (the cat gets used to it).
+    private const float FearTime = 2.8f, CallTime = 3.4f, WaveTime = 1.8f, UppiesTime = 1.4f;
+    private float _fear = -1f, _fearPeak, _fearCooldown, _fearSide = 1f;
+    private readonly Queue<float> _scares = new();
+    private float _called = -1f, _wave = -1f, _uppies = -1f;
+
     public ActivityMachine(uint seed) => _rng = new Rng(seed);
 
     public float SleepyDelay { get; set; } = 30f;
@@ -112,6 +124,80 @@ public sealed class ActivityMachine
     /// <summary>0..1 from typing speed.</summary>
     public float Excitement => _excitement;
     public bool IsAnnoyed => _annoyed > 0f;
+    public bool IsScared => _fear >= 0f;
+    public bool IsCalled => _called >= 0f;
+
+    /// <summary>Can be frightened at all (setting).</summary>
+    public bool CanBeScared { get; set; } = true;
+    /// <summary>How easily it is frightened (1 = normal).</summary>
+    public float Timidity { get; set; } = 1f;
+
+    /// <summary>
+    /// Something sudden happened (a loud bang, a big quick movement in front of the camera).
+    /// Whether the cat is frightened depends on how strong it was, on its mood (never while being
+    /// petted, more easily when woken), and on how often it happened lately: each recent fright
+    /// halves the chance, and after one there is a calm spell.
+    /// </summary>
+    /// <returns>True if the cat got frightened.</returns>
+    public bool Scare(float strength, float fromSide = 0f)
+    {
+        while (_scares.Count > 0 && _clock - _scares.Peek() > 300f) _scares.Dequeue();
+        if (!CanBeScared || _fearCooldown > 0f || State == Activity.Petted || _petTime > 0f) return false;
+        float habituation = MathF.Pow(0.5f, _scares.Count);
+        float mood = State switch
+        {
+            Activity.Asleep or Activity.Sleepy => 1f,     // woken with a start
+            Activity.Daydream => 0.9f,
+            _ when _excitement > 0.5f => 0.45f,           // too busy playing to care
+            _ => 0.7f,
+        };
+        _scares.Enqueue(_clock);
+        if (!_rng.Chance(Math.Clamp(strength, 0f, 1f) * habituation * mood * Timidity)) return false;
+
+        _fear = 0f;
+        _fearPeak = Math.Clamp(strength, 0.45f, 1f);
+        _fearCooldown = 20f;
+        _fearSide = fromSide != 0f ? -MathF.Sign(fromSide) : _rng.Chance(0.5f) ? 1f : -1f;
+        _idle = 0f;
+        if (State is Activity.Sleepy or Activity.Asleep)
+        {
+            _deepSleep = false;
+            Enter(Activity.Waking);
+        }
+        else if (State is not Activity.Active) Enter(Activity.Active);
+        return true;
+    }
+
+    /// <summary>Someone called its name: it looks up at you, pleased, and answers.</summary>
+    public void HearName()
+    {
+        _idle = 0f;
+        if (State is Activity.Sleepy or Activity.Asleep)
+        {
+            _deepSleep = State == Activity.Asleep;
+            Enter(Activity.Waking);
+        }
+        else if (State is not (Activity.Active or Activity.Petted)) Enter(Activity.Active);
+        _called = 0f;
+        _meow = true;
+    }
+
+    /// <summary>A hand waved at it (camera): it waves a paw back.</summary>
+    public void SeeWave()
+    {
+        if (State is Activity.Asleep or Activity.Sleepy || _wave >= 0f) return;
+        _idle = 0f;
+        if (State is not (Activity.Active or Activity.Petted)) Enter(Activity.Active);
+        _wave = 0f;
+    }
+
+    /// <summary>A hand lifted it up (camera): a happy stretch upwards.</summary>
+    public void Uppies()
+    {
+        if (State is Activity.Asleep or Activity.Sleepy) return;
+        _idle = 0f;
+        _uppies = 0f;
+    }
 
     /// <summary>True once after the cat woke up (play a meow).</summary>
     public bool TakeMeow()
@@ -243,6 +329,16 @@ public sealed class ActivityMachine
     private void UpdateActions(float dt, in Senses s)
     {
         _swatCooldown -= dt;
+        _fearCooldown -= dt;
+        if (_fear >= 0f)
+        {
+            // Petting calms a frightened cat quickly.
+            _fear += s.PetHeld ? dt * 3f : dt;
+            if (_fear > FearTime) _fear = -1f;
+        }
+        if (_called >= 0f) { _called += dt; if (_called > CallTime) _called = -1f; }
+        if (_wave >= 0f) { _wave += dt; if (_wave > WaveTime) _wave = -1f; }
+        if (_uppies >= 0f) { _uppies += dt; if (_uppies > UppiesTime) _uppies = -1f; }
         _slowBlinkCooldown -= dt;
         if (_yawn >= 0f) { _yawn += dt; if (_yawn > YawnTime) _yawn = -1f; }
         if (_swat >= 0f) { _swat += dt; if (_swat > SwatTime) _swat = -1f; }
@@ -405,6 +501,71 @@ public sealed class ActivityMachine
             float close = u < 0.3f ? Ease(u / 0.3f) : u < 0.55f ? 1f : 1f - Ease((u - 0.55f) / 0.45f);
             o.LidFloor = MathF.Max(o.LidFloor, close);
             o.LidDirect = true;
+        }
+
+        if (_called >= 0f)
+        {
+            // Looks straight at you with perked ears, then closes its eyes happily and tilts its head.
+            float u = _called;
+            o.Gaze = Vector2.Zero;
+            o.EarPerk = 1f;
+            o.DilationBoost = MathF.Max(o.DilationBoost, u < 0.6f ? 0.8f : 0.4f);
+            o.Called = true;
+            o.TailBase = MathF.Min(o.TailBase, -0.5f);
+            o.TailCurl = MathF.Min(o.TailCurl, -0.3f);
+            o.TailSway = MathF.Max(o.TailSway, 1.2f);
+            if (u > 0.7f && u < 2.6f)
+            {
+                o.Happy = 1f;
+                o.LidFloor = MathF.Max(o.LidFloor, 1f);
+                o.TiltBias += 0.2f * _tiltSide;
+            }
+            o.HeadLift = MathF.Max(o.HeadLift, u < 0.5f ? 4f * MathF.Sin(MathF.PI * u / 0.5f) : 0f);
+        }
+
+        if (_wave >= 0f)
+        {
+            float u = _wave;
+            var hand = MouseHand == Hand.Left ? Hand.Right : Hand.Left;
+            float side = hand == Hand.Left ? 1f : -1f;
+            o.Paw = new PawRequest(hand, new Vector2(side * (68f + 10f * MathF.Sin(u * 13f)), -22f), 1.5f, InFront: true);
+            o.Gaze = Vector2.Zero;
+            o.EarPerk = 1f;
+            o.Happy = MathF.Max(o.Happy, u > 0.4f ? 0.6f : 0f);
+            o.TiltBias += 0.1f * side;
+        }
+
+        if (_uppies >= 0f)
+        {
+            float bell = MathF.Sin(MathF.PI * Math.Clamp(_uppies / UppiesTime, 0f, 1f));
+            o.StretchBlend = MathF.Max(o.StretchBlend, bell);
+            o.HeadLift = MathF.Max(o.HeadLift, 5f * bell);
+            o.Happy = MathF.Max(o.Happy, bell);
+            o.LidFloor = MathF.Max(o.LidFloor, bell);
+            o.LidDirect = true;
+        }
+
+        if (_fear >= 0f)
+        {
+            // Quick to bristle, slow to settle.
+            float u = _fear;
+            float env = u < 0.12f ? u / 0.12f : u < 1.3f ? 1f : 1f - (u - 1.3f) / (FearTime - 1.3f);
+            float f = Math.Clamp(env, 0f, 1f) * _fearPeak;
+            o.Fear = f;
+            o.FearSide = _fearSide;
+            o.EarBack = MathF.Max(o.EarBack, f);
+            o.EarPerk = 0f;
+            o.DilationBoost = 1f;
+            o.TailPuff = MathF.Max(o.TailPuff, f);
+            o.TailBase = MathF.Min(o.TailBase, -0.6f * f);
+            o.TailSway = MathF.Max(o.TailSway, 1f + 2f * f);
+            o.TailSpeed = MathF.Max(o.TailSpeed, 1f + 3f * f);
+            o.LidFloor = 0f;
+            o.LidDirect = false;
+            o.Happy = 0f;
+            o.HeadDroop = MathF.Max(o.HeadDroop, 4f * f);
+            if (_fearPeak > 0.7f && u > 0.1f && u < 1.1f) o.MouthOpen = MathF.Max(o.MouthOpen, 0.55f * f); // hiss
+            o.Paw = null;
         }
 
         if (_swat >= 0f)

@@ -56,6 +56,16 @@ public sealed class AppSettings
     public List<CareItem> Items { get; set; } = new();
     /// <summary>Food, water, litter and love, 0..1 (kept between runs).</summary>
     public float[] NeedLevels { get; set; } = new float[4];
+    /// <summary>The cat's name (used when teaching it to recognise its name).</summary>
+    public string PetName { get; set; } = "";
+    /// <summary>Listen through the microphone: its name being called, sudden bangs.</summary>
+    public bool Microphone { get; set; }
+    /// <summary>Watch the camera for hand gestures: a wave, petting strokes, lifting, a sudden movement.</summary>
+    public bool Camera { get; set; }
+    /// <summary>Sudden noises and movements can frighten the cat.</summary>
+    public bool Fear { get; set; } = true;
+    /// <summary>How easily it is frightened (1 = normal).</summary>
+    public float Timidity { get; set; } = 1f;
     /// <summary>Look for a new version on GitHub once a day.</summary>
     public bool CheckUpdates { get; set; } = true;
     /// <summary>Unix time of the last update check.</summary>
@@ -76,6 +86,9 @@ public sealed class AppSettings
         if (string.IsNullOrWhiteSpace(CatId)) CatId = "domestic";
         if (string.IsNullOrWhiteSpace(DeskTheme)) DeskTheme = "charcoal";
         if (string.IsNullOrWhiteSpace(GreenColor)) GreenColor = "#00B140";
+        PetName = (PetName ?? "").Trim();
+        if (PetName.Length > 24) PetName = PetName[..24];
+        Timidity = float.IsFinite(Timidity) ? Math.Clamp(Timidity, 0.2f, 2.5f) : 1f;
         NeedsPace = float.IsFinite(NeedsPace) ? Math.Clamp(NeedsPace, 0.25f, 8f) : 1f;
         Items ??= new();
         Items.RemoveAll(i => i is null || !float.IsFinite(i.X) || !float.IsFinite(i.Y));

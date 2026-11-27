@@ -29,6 +29,8 @@ public struct RoamSenses
     public RoamAct Act;
     /// <summary>Screen x to face while acting.</summary>
     public float FaceX;
+    /// <summary>0..1 frightened: stops, turns side-on and arches its back.</summary>
+    public float Fear;
 }
 
 /// <summary>Blends the renderer needs to draw the roaming cat. All smoothed by springs.</summary>
@@ -63,6 +65,8 @@ public struct RoamPose
     public float Chew;
     /// <summary>Sitting in the litter box.</summary>
     public float Litter;
+    /// <summary>Frightened: back arched, legs stiff, side-on.</summary>
+    public float Arch;
 }
 
 /// <summary>
@@ -97,7 +101,8 @@ public sealed class RoamRig
     private Spring _front = new(1f, 3.4f), _face = new(1f, 4f), _run = new(0f, 2.5f), _move = new(0f, 5f);
     private Spring _crouch = new(0f, 8f), _lie = new(0f, 0.8f), _pitch = new(0f, 4f, 0.8f), _air = new(0f, 5f);
     private Spring _falling = new(0f, 4f), _squash = new(0f, 5f, 0.3f), _held = new(0f, 4f);
-    private Spring _dip = new(0f, 3f), _litter = new(0f, 3f);
+    private Spring _dip = new(0f, 3f), _litter = new(0f, 3f), _arch = new(0f, 6f, 0.6f);
+    private float _fearNow;
     private RoamAct _act;
     private float _chew;
 
@@ -120,7 +125,7 @@ public sealed class RoamRig
         IsGrounded && State == RoamState.Sit && MathF.Abs(_p.X - spot.X) <= near * _unit && MathF.Abs(_p.Y - spot.Y) <= 4f;
 
     public bool NeedsFullRate =>
-        _act != RoamAct.None ||
+        _act != RoamAct.None || !_arch.IsSettled(0.01f) ||
         State is RoamState.Walk or RoamState.Crouch or RoamState.Air or RoamState.Land or RoamState.Held
         || !_front.IsSettled(0.01f) || !_face.IsSettled(0.01f) || !_move.IsSettled(0.01f) || !_crouch.IsSettled(0.01f)
         || !_air.IsSettled(0.01f) || !_squash.IsSettled(0.01f) || !_held.IsSettled(0.01f) || !_pitch.IsSettled(0.01f);
@@ -206,6 +211,7 @@ public sealed class RoamRig
         _stateTime += dt;
         _interest = s.CursorMoved ? 2.5f : _interest - dt;
         _act = IsGrounded && State == RoamState.Sit ? s.Act : RoamAct.None;
+        _fearNow = IsGrounded && State is RoamState.Sit or RoamState.Walk ? s.Fear : 0f;
         _chew += dt;
         _giveUp -= dt;
         _replan -= dt;
@@ -240,6 +246,12 @@ public sealed class RoamRig
 
     private void Think(float dt, in RoamSenses s)
     {
+        if (s.Fear > 0.3f)
+        {
+            // Frozen to the spot.
+            if (State == RoamState.Walk) { Stop(); Enter(RoamState.Sit); }
+            return;
+        }
         if (s.Act != RoamAct.None && State == RoamState.Sit)
         {
             _facing = s.FaceX >= _p.X ? 1f : -1f;
@@ -594,7 +606,8 @@ public sealed class RoamRig
     private void Animate(float dt)
     {
         bool eating = _act is RoamAct.Eat or RoamAct.Drink;
-        bool front = (State is RoamState.Sit or RoamState.Held) && !eating;
+        bool front = (State is RoamState.Sit or RoamState.Held) && !eating && _fearNow < 0.3f;
+        _arch.Target = _fearNow;
         _dip.Target = eating ? 1f : 0f;
         _litter.Target = _act == RoamAct.Litter ? 1f : 0f;
         _front.Target = front ? 1f : 0f;
@@ -613,7 +626,7 @@ public sealed class RoamRig
 
         _front.Step(dt); _face.Step(dt); _move.Step(dt); _run.Step(dt); _crouch.Step(dt); _lie.Step(dt);
         _air.Step(dt); _falling.Step(dt); _pitch.Step(dt); _held.Step(dt); _squash.Step(dt);
-        _dip.Step(dt); _litter.Step(dt);
+        _dip.Step(dt); _litter.Step(dt); _arch.Step(dt);
 
         Pose = new RoamPose
         {
@@ -633,6 +646,7 @@ public sealed class RoamRig
             Dip = Math.Clamp(_dip.Value, 0f, 1f),
             Chew = _chew,
             Litter = Math.Clamp(_litter.Value, 0f, 1f),
+            Arch = Math.Clamp(_arch.Value, 0f, 1.2f),
         };
     }
 

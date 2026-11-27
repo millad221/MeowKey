@@ -14,6 +14,21 @@ internal static class Program
             return Snapshot.Run(args[1]);
         if (args.Length >= 2 && args[0] == "--animate")
             return Snapshot.Animate(args[1]);
+        if (args.Length >= 2 && args[0] == "--senses-test")
+        {
+            using var mic = Microphone.Open();
+            using var cam = new Webcam();
+            cam.Start();
+            int frames = 0, chunks = 0;
+            for (int i = 0; i < 40 && !cam.Failed; i++)
+            {
+                Thread.Sleep(100);
+                if (cam.TakeNewest() is not null) frames++;
+                mic?.Poll(_ => chunks++);
+            }
+            File.WriteAllText(args[1], $"mic {(mic is null ? "none" : "open")} chunks {chunks}; camera {(cam.Failed ? "none" : "open")} frames {frames}");
+            return 0;
+        }
         if (args.Length >= 2 && args[0] == "--check-update")
         {
             var u = new Updater();

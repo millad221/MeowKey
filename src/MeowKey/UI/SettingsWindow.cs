@@ -331,6 +331,7 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
             case "display": DrawDisplayTab(ui); break;
             case "behavior": DrawBehaviorTab(ui); break;
             case "care": DrawCareTab(ui); break;
+            case "interact": DrawInteractTab(ui); break;
             case "shortcuts": DrawShortcutsTab(ui); break;
             case "stats": DrawStatsTab(ui); break;
             default: DrawGeneralTab(ui); break;
@@ -351,7 +352,7 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
     {
         ui.Fill(ui.R(12, 12, 180, H - 24), Ui.Panel, 16);
         ui.Label(ui.R(28, 22, 150, 40), Strings.T("app"), 20, Ui.Accent, bold: true);
-        string[] tabs = ["cat", "desk", "care", "display", "behavior", "shortcuts", "stats", "general"];
+        string[] tabs = ["cat", "desk", "care", "interact", "display", "behavior", "shortcuts", "stats", "general"];
         for (int i = 0; i < tabs.Length; i++)
         {
             if (ui.Button("tab." + tabs[i], ui.R(24, 74 + i * 48, 156, 40), Strings.T(tabs[i]), _tab == tabs[i]))
@@ -947,6 +948,70 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         _dirty = true; // live bars
     }
 
+    private void DrawInteractTab(Ui ui)
+    {
+        Title(ui, "interact");
+        var s = _app.Settings;
+        float y = 64, w = 620;
+        string name = s.PetName.Length > 0 ? s.PetName : Strings.T("yourCat");
+
+        ui.Label(ui.R(ContentX, y, 200, 38), Strings.T("petName"), 13);
+        string typed = s.PetName;
+        ui.TextField("petName", ui.R(ContentX + 210, y, 240, 38), ref typed);
+        if (typed != s.PetName) { s.PetName = typed.Length > 24 ? typed[..24] : typed; _app.SaveSettings(); }
+        y += 52;
+
+        // Microphone: its name, and sudden bangs.
+        bool mic = s.Microphone;
+        if (ui.Toggle("mic", ContentX, y, w, Strings.T("micOn"), ref mic)) { s.Microphone = mic; Changed(); }
+        y += 40;
+        if (s.Microphone)
+        {
+            int teaching = _app.TeachingCount;
+            string status = _app.MicrophoneFailed ? Strings.T("micFailed")
+                : teaching >= 0 ? string.Format(Strings.T("sayName"), name, teaching + 1, CatApp.NameExamples)
+                : _app.HeardNameRecently ? "✓ " + string.Format(Strings.T("heardName"), name)
+                : _app.Voice?.IsTrained == true ? "✓ " + string.Format(Strings.T("nameLearned"), name)
+                : string.Format(Strings.T("nameNotLearned"), name);
+            if (ui.Button("teach", ui.R(ContentX, y, 220, 36), teaching >= 0 ? Strings.T("cancel") : string.Format(Strings.T("teachName"), name), primary: teaching < 0))
+            {
+                if (teaching >= 0) _app.ForgetName(); else _app.TeachName();
+            }
+            ui.Label(ui.R(ContentX + 232, y, w - 232, 36), status, 12, _app.MicrophoneFailed ? Ui.Muted : Ui.Accent, bold: true);
+            y += 44;
+        }
+
+        // Camera: hand gestures.
+        bool cam = s.Camera;
+        if (ui.Toggle("cam", ContentX, y, w, Strings.T("camOn"), ref cam)) { s.Camera = cam; Changed(); }
+        y += 40;
+        if (s.Camera)
+        {
+            string status = _app.CameraFailed ? Strings.T("camFailed") : _app.CameraOn ? "● " + Strings.T("camLive") : Strings.T("checking");
+            ui.Label(ui.R(ContentX, y, 300, 28), status, 12, _app.CameraFailed ? Ui.Muted : Ui.Accent, bold: true);
+            var bar = ui.R(ContentX + 310, y + 10, 200, 8);
+            ui.Fill(bar, Ui.Border, 4);
+            float m = Math.Clamp(_app.CameraMotion * 4f, 0f, 1f);
+            ui.Fill(Strings.Rtl ? new RectF(bar.Right - bar.W * m, bar.Y, bar.W * m, bar.H) : new RectF(bar.X, bar.Y, bar.W * m, bar.H), Ui.Accent, 4);
+            y += 32;
+            ui.Label(ui.R(ContentX, y, w + 40, 48), Strings.T("camHint"), 12, Ui.Muted);
+            y += 52;
+        }
+
+        // Fright.
+        bool fear = s.Fear;
+        if (ui.Toggle("fear", ContentX, y, w, Strings.T("fearOn"), ref fear)) { s.Fear = fear; Changed(); }
+        y += 40;
+        if (s.Fear)
+        {
+            float t = s.Timidity;
+            if (ui.Slider("timid", ContentX, y, w, Strings.T("timidity"), ref t, 0.2f, 2.5f, $"×{t:0.0}")) { s.Timidity = MathF.Round(t * 10) / 10; Changed(); }
+            y += 44;
+        }
+        ui.Label(ui.R(ContentX, y, w + 40, 70), Strings.T("sensesPrivacy"), 12, Ui.Muted);
+        _dirty = true;
+    }
+
     private void DrawShortcutsTab(Ui ui)
     {
         Title(ui, "shortcuts");
@@ -993,15 +1058,15 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
     {
         Title(ui, "general");
         var s = _app.Settings;
-        ui.Label(ui.R(ContentX, 70, 200, 40), Strings.T("language"), 14);
+        ui.Label(ui.R(ContentX, 64, 150, 36), Strings.T("language"), 14);
         int li = 0;
         foreach (var lang in Strings.Available)
         {
-            var r = ui.R(ContentX + 220 + li % 3 * 130, 70 + li / 3 * 46, 120, 40);
+            var r = ui.R(ContentX + 156 + li % 4 * 122, 62 + li / 4 * 40, 116, 34);
             if (ui.Button("lang." + lang.Code, r, lang.Name, s.Language == lang.Code)) { s.Language = lang.Code; Changed(); }
             li++;
         }
-        float gy = 46 * ((li + 2) / 3 - 1);
+        float gy = 40 * ((li + 3) / 4) - 52;
 
         bool auto = s.Autostart;
         if (ui.Toggle("autostart", ContentX, 130 + gy, 470, Strings.T("autostart"), ref auto))
@@ -1020,9 +1085,9 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         else if (admin) ui.Label(ui.R(ContentX, 180 + gy, 470, 40), "✓ " + Strings.T("admin"), 13, Ui.Accent, bold: true);
         ui.Label(ui.R(ContentX, 236 + gy, ContentW, 60), Strings.T("adminHint"), 12, Ui.Muted);
         DrawUpdates(ui, 292 + gy);
-        ui.Label(ui.R(ContentX, 450 + gy, ContentW, 30), Strings.T("dataFolder"), 12, Ui.Muted, bold: true);
-        ui.Label(ui.R(ContentX, 476 + gy, ContentW, 30), SettingsStore.DefaultDirectory, 12, Ui.Text);
-        ui.Label(ui.R(ContentX, 520 + gy, ContentW, 60), Strings.T("about"), 12, Ui.Muted);
+        ui.Label(ui.R(ContentX, 426 + gy, ContentW, 30), Strings.T("dataFolder"), 12, Ui.Muted, bold: true);
+        ui.Label(ui.R(ContentX, 450 + gy, ContentW, 30), SettingsStore.DefaultDirectory, 12, Ui.Text);
+        ui.Label(ui.R(ContentX, 484 + gy, ContentW, 56), Strings.T("about"), 12, Ui.Muted);
     }
 
     private void DrawUpdates(Ui ui, float y)

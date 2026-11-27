@@ -241,7 +241,7 @@ internal sealed unsafe partial class CatApp : IItemHost
     private void UpdateCare(float dt, double now)
     {
         UpdateItems(dt, now);
-        _needs.Update(dt, _petHeld || _mood.IsPurring, _s.NeedsPace);
+        _needs.Update(dt, Petted || _mood.IsPurring, _s.NeedsPace);
         if (now - _lastNeedsSave > 60) { _lastNeedsSave = now; SaveCare(); }
 
         if (!_s.Needs)
@@ -264,7 +264,7 @@ internal sealed unsafe partial class CatApp : IItemHost
                 var n = (Need)i;
                 if (_needs.IsPressing(n) && _errand != n && ItemFor(n) is not { Item.Usable: true }) wish = n;
             }
-            if (wish is null && _needs.IsPressing(Need.Love) && !_petHeld) wish = Need.Love;
+            if (wish is null && _needs.IsPressing(Need.Love) && !Petted) wish = Need.Love;
         }
         _wish = wish ?? (_wishAlpha > 0.02f ? _wish : null);
         _wishAlpha = Math.Clamp(_wishAlpha + (wish is null ? -3f : 3f) * dt, 0f, 1f);

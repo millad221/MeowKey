@@ -84,6 +84,13 @@ internal static class Snapshot
             c.Apply(Mood(o => o with { DilationBoost = 1f, EarPerk = 1f }));
             d.SetPawAction(Hand.Left, L0.HeadCenter + new Vector2(40, 10), 1.3f, true);
         }, 0.35f, light: true, cursorScene: L0.HeadCenter + new Vector2(45, 8));
+        Shot("38-fear", (c, _) => c.Apply(Mood(o => o with { Fear = 1f, FearSide = 1f, EarBack = 1f, TailPuff = 1f, DilationBoost = 1f, MouthOpen = 0.5f, HeadDroop = 4f, TailBase = -0.6f, TailSway = 3f, TailSpeed = 4f })), 0.8f, light: true);
+        Shot("39-called", (c, _) => c.Apply(Mood(o => o with { Called = true, Gaze = Vector2.Zero, EarPerk = 1f, Happy = 1f, LidFloor = 1f, TiltBias = 0.2f, TailBase = -0.5f, TailCurl = -0.3f })), 0.8f, light: true);
+        Shot("40-wave", (c, d) =>
+        {
+            c.Apply(Mood(o => o with { Gaze = Vector2.Zero, EarPerk = 1f, Happy = 0.6f, TiltBias = 0.1f }));
+            d.SetPawAction(Hand.Left, L0.HeadCenter + new Vector2(70, -22), 1.5f, true);
+        }, 0.6f, light: true);
         Shot("37-startle", (c, _) => c.Apply(Mood(o => o with { EarBack = 1f, DilationBoost = 1f, HeadLift = 5f, TailPuff = 0.6f })), 0.4f, light: true);
 
         Sheet(dir, "20-breeds", Breeds.All.Select(b => b.Look).ToList(), 4);
@@ -342,6 +349,7 @@ internal static class Snapshot
         poses.Add(side with { Squash = 0.8f, Crouch = 0.3f });
         poses.Add(side with { Lie = 1f });
         poses.Add(new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f, Held = 1f });
+        poses.Add(side with { Arch = 1f });
         var sit = new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f, State = MeowKey.Core.Roam.RoamState.Sit };
         int groomFrom = poses.Count;
         poses.Add(sit);
@@ -362,6 +370,7 @@ internal static class Snapshot
             cat.TailLift = MeowKey.Core.Roam.RoamFigure.Tail(rp).lift;
             cat.TailCurlBias = MeowKey.Core.Roam.RoamFigure.Tail(rp).curl;
             if (rp.Lie > 0.5f) cat.Apply(ActivityOutput.Calm with { LidFloor = 1f, SleepBlend = 1f });
+            if (rp.Arch > 0.5f) cat.Apply(ActivityOutput.Calm with { Fear = 1f, EarBack = 1f, TailPuff = 1f, DilationBoost = 1f, MouthOpen = 0.5f });
             MeowKey.Core.Roam.RoamPaws? paws = null;
             if (i >= groomFrom)
             {

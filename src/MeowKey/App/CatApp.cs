@@ -128,6 +128,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         }
 
         RegisterHotkeys();
+        ApplySenses();
         _fullRate = true;
     }
 
@@ -303,6 +304,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _window.SetVisible(!_s.Hidden);
         foreach (var w in _items) w.SetVisible(!_s.Hidden);
         SaveSettings();
+        ApplySenses();
         _fullRate = true;
     }
 
@@ -426,6 +428,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         bool cursorMoved = cursor.X != _lastCursor.X || cursor.Y != _lastCursor.Y;
         _lastCursor = cursor;
         UpdateCare(dt, now);
+        UpdateSenses(now);
         if (_roaming)
         {
             RenderRoamFrame(t0, now, dt, cursor, cursorMoved);
@@ -454,7 +457,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _mood.Update(dt, new Senses
         {
             Input = _inputThisFrame,
-            PetHeld = _petHeld,
+            PetHeld = Petted,
             KeysPressed = _keysThisFrame,
             Clicks = _clicksThisFrame,
             Cursor = cursorScene - layout.HeadCenter,
@@ -532,6 +535,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         if (_trayIcon != 0) DestroyIcon(_trayIcon);
         _perf?.Dispose();
         DisposeCare();
+        DisposeSenses();
         _scene.Dispose();
         _gpu.Dispose();
     }

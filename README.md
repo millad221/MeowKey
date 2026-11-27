@@ -4,7 +4,7 @@ A cute desktop cat for Windows that sits at a tiny desk and types along with you
 Every key you press is pressed by the right paw on its own little keyboard, its mouse
 follows your pointer, and when you step away it yawns, grooms itself and falls asleep.
 
-[فارسی](README.fa.md)
+**English** · [فارسی](README.fa.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [中文](README.zh.md) · [日本語](README.ja.md)
 
 ![Breeds](docs/images/breeds.png)
 
@@ -32,6 +32,13 @@ follows your pointer, and when you step away it yawns, grooms itself and falls a
   even from its desk, walks over, eats, drinks or goes, and comes back. An empty bowl or a dirty
   box makes it ask with a little thought bubble, and it also asks to be petted. Click a bowl to
   refill it.
+- **Talk to it** – give your cat a name and teach it to recognise that name in your voice: when
+  you call it, it looks up at you, pleased, and answers. With the camera on, wave to say hello
+  (it waves a paw back), stroke the air slowly to pet it, or sweep your hand up to lift it.
+  Microphone and camera are off unless you turn them on (Settings → Interaction).
+- **Can be startled** – a sudden bang or a big quick movement may frighten it: ears flat, tail
+  puffed, it turns away, maybe hisses, and while roaming it arches its back. It only happens now
+  and then, never while you pet it, and less each time it happens again soon (it gets used to it).
 - **Updates inside the app** – MeowKey tells you when a new version is out and installs it with
   one click; your settings and cats are kept.
 - **Stays out of the way** – click-through on empty areas, a lock mode where all clicks pass
@@ -40,8 +47,8 @@ follows your pointer, and when you step away it yawns, grooms itself and falls a
 - **Typing stats** – keys, clicks and words per minute (only counts are stored).
 - **Tiny footprint** – a single native exe, about 25 MB of RAM and well under 1% CPU while idle.
   Rendering is GPU-accelerated and drops to a low frame rate when nothing moves.
-- **Languages** – English by default, Persian included, and more can be added with a single file
-  (see below).
+- **12 languages** – English, Persian, Spanish, French, German, Portuguese, Russian, Turkish,
+  Arabic, Hindi, Chinese and Japanese; more can be added with a single file (see below).
 
 | | | |
 |---|---|---|
@@ -72,6 +79,9 @@ the current frame and are never logged, saved or sent anywhere. Nothing about yo
 typing is ever sent anywhere. Settings, stats (numbers only) and saved cats live in `%AppData%\MeowKey`.
 A pet photo is read on your computer only to pick colours and markings; the photo itself is not
 copied or kept. While roaming, only the positions of windows are read, never their contents.
+The microphone and camera are off by default. When you turn them on, sound and pictures stay in
+memory for a moment and are never saved or sent; only the features of your voice saying the
+cat's name are kept (in `voice.json`), so that it can recognise it.
 The only network connection is to GitHub, to look for a new version (once a day, can be turned
 off in Settings → General) and to download it when you choose to install it.
 
@@ -100,13 +110,13 @@ dotnet run --project src/MeowKey -- --snapshot out # render the art to PNG files
 
 | Path | Contents |
 |---|---|
-| `src/MeowKey.Core` | Platform-independent logic: animation springs, behaviour state machine, cat shapes, coats, accessories, keyboard layout, settings, stats, sound synthesis |
-| `src/MeowKey` | Windows app: window and input, Direct2D/DirectComposition rendering, tray, settings UI |
+| `src/MeowKey.Core` | Platform-independent logic: animation springs, behaviour and mood, cat shapes, coats, accessories, keyboard layout, roaming, care and needs, photo analysis, voice and gesture recognition, settings, stats, sounds |
+| `src/MeowKey` | Windows app: windows and input, Direct2D/DirectComposition rendering, microphone, camera, updater, tray, settings UI |
 | `tests/MeowKey.Core.Tests` | Unit tests for the core |
 | `installer` | Inno Setup script |
 
-All artwork is drawn from vector shapes in code and all sounds are synthesized, so there are no
-image or audio assets to manage.
+All artwork is drawn from vector shapes in code. The only bundled assets are a few short
+public-domain cat recordings.
 
 ## Adding a language
 

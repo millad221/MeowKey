@@ -103,6 +103,9 @@ public sealed class CatRig
     /// </summary>
     public void SetBodyInfluence(float lean, Vector2 shift)
     {
+        // A frightened cat turns its body away and crouches.
+        lean += 0.28f * _mood.Fear * _mood.FearSide;
+        shift += new Vector2(5f * _mood.Fear * _mood.FearSide, 4f * _mood.Fear);
         _leanTarget = Math.Clamp(lean, -0.4f, 0.4f);
         _shiftTarget = Vector2.Clamp(shift, new Vector2(-8f), new Vector2(8f));
     }

@@ -2,7 +2,7 @@
 ; Build with:  ./build.ps1 -Installer
 
 #define AppName "MeowKey"
-#define AppVersion "1.1.0"
+#define AppVersion "1.2.0"
 #define AppExe "MeowKey.exe"
 
 [Setup]
@@ -32,6 +32,15 @@ ShowLanguageDialog=yes
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "fa"; MessagesFile: "Persian.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
+Name: "ar"; MessagesFile: "compiler:Languages\Arabic.isl"
+Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [CustomMessages]
 fa.DesktopIcon=ساخت میانبر روی دسکتاپ
@@ -44,6 +53,51 @@ fa.SettingsLink=تنظیمات میوکی
 en.SettingsLink=MeowKey settings
 fa.RemoveData=تنظیمات، آمار و گربه‌های ذخیره‌شده هم حذف شوند؟
 en.RemoveData=Also remove your settings, stats and saved cats?
+es.DesktopIcon=Crear un acceso directo en el escritorio
+es.Autostart=Iniciar MeowKey con Windows
+es.Launch=Abrir MeowKey
+es.SettingsLink=Ajustes de MeowKey
+es.RemoveData=¿Eliminar también tus ajustes, estadísticas y gatos guardados?
+fr.DesktopIcon=Créer un raccourci sur le bureau
+fr.Autostart=Démarrer MeowKey avec Windows
+fr.Launch=Lancer MeowKey
+fr.SettingsLink=Réglages de MeowKey
+fr.RemoveData=Supprimer aussi vos réglages, statistiques et chats enregistrés ?
+de.DesktopIcon=Desktop-Verknüpfung erstellen
+de.Autostart=MeowKey mit Windows starten
+de.Launch=MeowKey starten
+de.SettingsLink=MeowKey-Einstellungen
+de.RemoveData=Auch Einstellungen, Statistik und gespeicherte Katzen entfernen?
+pt.DesktopIcon=Criar um atalho na área de trabalho
+pt.Autostart=Iniciar o MeowKey com o Windows
+pt.Launch=Abrir o MeowKey
+pt.SettingsLink=Configurações do MeowKey
+pt.RemoveData=Remover também suas configurações, estatísticas e gatos salvos?
+ru.DesktopIcon=Создать ярлык на рабочем столе
+ru.Autostart=Запускать MeowKey вместе с Windows
+ru.Launch=Запустить MeowKey
+ru.SettingsLink=Настройки MeowKey
+ru.RemoveData=Удалить также настройки, статистику и сохранённых котов?
+tr.DesktopIcon=Masaüstü kısayolu oluştur
+tr.Autostart=MeowKey'i Windows ile başlat
+tr.Launch=MeowKey'i başlat
+tr.SettingsLink=MeowKey ayarları
+tr.RemoveData=Ayarlarınız, istatistikleriniz ve kayıtlı kedileriniz de silinsin mi?
+ar.DesktopIcon=إنشاء اختصار على سطح المكتب
+ar.Autostart=تشغيل MeowKey مع ويندوز
+ar.Launch=تشغيل MeowKey
+ar.SettingsLink=إعدادات MeowKey
+ar.RemoveData=هل تريد أيضًا حذف إعداداتك وإحصاءاتك وقططك المحفوظة؟
+zh.DesktopIcon=创建桌面快捷方式
+zh.Autostart=开机时启动 MeowKey
+zh.Launch=启动 MeowKey
+zh.SettingsLink=MeowKey 设置
+zh.RemoveData=同时删除你的设置、统计和已保存的猫咪吗？
+ja.DesktopIcon=デスクトップにショートカットを作成
+ja.Autostart=Windows と一緒に MeowKey を起動
+ja.Launch=MeowKey を起動
+ja.SettingsLink=MeowKey の設定
+ja.RemoveData=設定・統計・保存したねこも削除しますか？
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked

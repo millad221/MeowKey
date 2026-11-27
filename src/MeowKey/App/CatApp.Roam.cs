@@ -143,13 +143,17 @@ internal sealed partial class CatApp
             _roam.Hold(new Vector2(bounds.Left, bounds.Top) + anchor, dt);
             if (moved != Vector2.Zero && dt > 0) _cat.Nudge(moved / ppu / dt);
         }
+        else
+        {
+            UpdateLift(now, dt, ppu);
+        }
 
         var pointer = new Vector2(cursor.X, cursor.Y);
         var head = _roam.Feet + RoamFigure.HeadCenter(_roam.Pose) * ppu;
         _mood.Update(dt, new Senses
         {
             Input = _inputThisFrame,
-            PetHeld = _petHeld,
+            PetHeld = Petted,
             KeysPressed = _keysThisFrame,
             Clicks = _clicksThisFrame,
             Cursor = (pointer - head) / ppu,
@@ -166,8 +170,10 @@ internal sealed partial class CatApp
             Asleep = _mood.IsAsleep,
             Sleepy = _mood.State == Core.Behavior.Activity.Sleepy,
             Busy = _mood.State == Core.Behavior.Activity.Grooming,
-            Petted = _petHeld || _mood.IsPurring,
+            // Petted, or its name was called: it stops, sits and looks at you.
+            Petted = Petted || _mood.IsPurring || _mood.IsCalled,
             Follow = _s.RoamFollow,
+            Fear = mood.Fear,
         };
         if (_wish == Core.Care.Need.Love && _errand is null && !_goingHome)
         {
