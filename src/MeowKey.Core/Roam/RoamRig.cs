@@ -31,6 +31,8 @@ public struct RoamSenses
     public float FaceX;
     /// <summary>0..1 frightened: stops, turns side-on and arches its back.</summary>
     public float Fear;
+    /// <summary>Sit facing the viewer (as at its desk) instead of side-on.</summary>
+    public bool FaceViewer;
 }
 
 /// <summary>Blends the renderer needs to draw the roaming cat. All smoothed by springs.</summary>
@@ -67,6 +69,8 @@ public struct RoamPose
     public float Litter;
     /// <summary>Frightened: back arched, legs stiff, side-on.</summary>
     public float Arch;
+    /// <summary>Sitting side-on: hindquarters down, front legs straight, head free to turn.</summary>
+    public float Sit;
 }
 
 /// <summary>
@@ -97,11 +101,12 @@ public sealed class RoamRig
     private Hop? _jump;
     private float _speed, _phase;
     private float _stateTime, _decide = 4f, _interest, _giveUp, _replan;
-    private bool _chasing;
-    private Spring _front = new(1f, 3.4f), _face = new(1f, 4f), _run = new(0f, 2.5f), _move = new(0f, 5f);
+    private bool _chasing, _errand;
+    private Spring _front = new(1f, 2.8f), _face = new(1f, 4.5f), _run = new(0f, 2.5f), _move = new(0f, 5f);
     private Spring _crouch = new(0f, 8f), _lie = new(0f, 0.8f), _pitch = new(0f, 4f, 0.8f), _air = new(0f, 5f);
     private Spring _falling = new(0f, 4f), _squash = new(0f, 5f, 0.3f), _held = new(0f, 4f);
-    private Spring _dip = new(0f, 3f), _litter = new(0f, 3f), _arch = new(0f, 6f, 0.6f);
+    private Spring _dip = new(0f, 3f), _litter = new(0f, 3f), _arch = new(0f, 6f, 0.6f), _sit = new(0f, 2.2f, 0.9f);
+    private bool _faceViewer;
     private float _fearNow;
     private RoamAct _act;
     private float _chew;
@@ -125,7 +130,7 @@ public sealed class RoamRig
         IsGrounded && State == RoamState.Sit && MathF.Abs(_p.X - spot.X) <= near * _unit && MathF.Abs(_p.Y - spot.Y) <= 4f;
 
     public bool NeedsFullRate =>
-        _act != RoamAct.None || !_arch.IsSettled(0.01f) ||
+        _act != RoamAct.None || !_arch.IsSettled(0.01f) || !_sit.IsSettled(0.01f) ||
         State is RoamState.Walk or RoamState.Crouch or RoamState.Air or RoamState.Land or RoamState.Held
         || !_front.IsSettled(0.01f) || !_face.IsSettled(0.01f) || !_move.IsSettled(0.01f) || !_crouch.IsSettled(0.01f)
         || !_air.IsSettled(0.01f) || !_squash.IsSettled(0.01f) || !_held.IsSettled(0.01f) || !_pitch.IsSettled(0.01f);
@@ -141,6 +146,30 @@ public sealed class RoamRig
         _goalX = null;
         _speed = 0f;
         Enter(RoamState.Air);
+    }
+
+    /// <summary>
+    /// Puts the cat sitting (facing you) on the surface right under a point — as when it gets up
+    /// from its desk — instead of dropping it. Falls back to <see cref="Place"/> if nothing is close.
+    /// </summary>
+    public void PlaceSitting(Vector2 feet, float unit, IEnumerable<Ledge> ledges)
+    {
+        SetLedges(ledges);
+        Place(feet, unit);
+        Ledge? best = null;
+        foreach (var l in _ledges)
+            if (l.Covers(feet.X) && MathF.Abs(l.Y - feet.Y) <= 24f * unit && (best is null || MathF.Abs(l.Y - feet.Y) < MathF.Abs(best.Value.Y - feet.Y)))
+                best = l;
+        if (best is not { } b) return;
+        _p = new Vector2(feet.X, b.Y);
+        _on = b;
+        Enter(RoamState.Sit);
+        _faceViewer = true;
+        _front.Snap(1f);
+        _air.Snap(0f);
+        _falling.Snap(0f);
+        _decide = _rng.Range(4f, 8f);
+        Animate(0f);
     }
 
     /// <summary>Replaces the known surfaces (rescanned a few times a second).</summary>
@@ -211,6 +240,7 @@ public sealed class RoamRig
         _stateTime += dt;
         _interest = s.CursorMoved ? 2.5f : _interest - dt;
         _act = IsGrounded && State == RoamState.Sit ? s.Act : RoamAct.None;
+        _faceViewer = s.FaceViewer;
         _fearNow = IsGrounded && State is RoamState.Sit or RoamState.Walk ? s.Fear : 0f;
         _chew += dt;
         _giveUp -= dt;
@@ -259,7 +289,9 @@ public sealed class RoamRig
         }
         if (s.Goal is { } goal && !s.Asleep)
         {
-            _chasing = true;
+            // Errands are walked, not raced (unless they're far away).
+            _chasing = false;
+            _errand = true;
             if (_replan <= 0f)
             {
                 _replan = 0.25f;
@@ -290,6 +322,7 @@ public sealed class RoamRig
             return;
         }
         _chasing = false;
+        _errand = false;
 
         if (State == RoamState.Sit)
         {
@@ -480,7 +513,7 @@ public sealed class RoamRig
 
         bool ready = _front.Value < 0.3f && MathF.Abs(_face.Value - _facing) < 0.5f;
         float dist = MathF.Abs(dx) / _unit;
-        float cruise = (_chasing && dist > 260f) || dist > 700f ? RunSpeed : WalkSpeed;
+        float cruise = (_chasing && dist > 260f) || dist > (_errand ? 1100f : 700f) ? RunSpeed : WalkSpeed;
         if (dir != _facing) cruise = 0f;
         float target = ready ? MathF.Min(cruise, MathF.Sqrt(2f * Decel * dist)) : 0f;
         float rate = target > _speed ? Accel : Decel;
@@ -606,7 +639,11 @@ public sealed class RoamRig
     private void Animate(float dt)
     {
         bool eating = _act is RoamAct.Eat or RoamAct.Drink;
-        bool front = (State is RoamState.Sit or RoamState.Held) && !eating && _fearNow < 0.3f;
+        // Sitting is side-on, the way a cat sits down after walking; it only turns to face you when
+        // carried, in the litter box, or back at its desk.
+        bool front = State == RoamState.Held
+                     || State == RoamState.Sit && (_act == RoamAct.Litter || _faceViewer) && _fearNow < 0.3f;
+        _sit.Target = State == RoamState.Sit && !front && !eating && _fearNow < 0.3f && _front.Value < 0.5f ? 1f : 0f;
         _arch.Target = _fearNow;
         _dip.Target = eating ? 1f : 0f;
         _litter.Target = _act == RoamAct.Litter ? 1f : 0f;
@@ -614,7 +651,9 @@ public sealed class RoamRig
         _face.Target = _facing;
         _move.Target = State == RoamState.Walk ? Math.Clamp(_speed / WalkSpeed, 0f, 1f) : 0f;
         _run.Target = Math.Clamp((_speed - WalkSpeed) / (RunSpeed - WalkSpeed) * 1.5f, 0f, 1f);
-        _crouch.Target = State == RoamState.Crouch ? 1f : State == RoamState.Land ? 0.3f : 0f;
+        // Turning between sitting (front) and walking (side) dips a little, like getting up or settling down.
+        float turning = 1f - MathF.Abs(2f * Math.Clamp(_front.Value, 0f, 1f) - 1f);
+        _crouch.Target = State == RoamState.Crouch ? 1f : State == RoamState.Land ? 0.3f : 0.35f * turning;
         _lie.Target = State == RoamState.Lie && _front.Value < 0.3f ? 1f : 0f;
         _air.Target = State == RoamState.Air ? 1f : 0f;
         _falling.Target = State == RoamState.Air && _v.Y > 0f ? 1f : 0f;
@@ -626,7 +665,7 @@ public sealed class RoamRig
 
         _front.Step(dt); _face.Step(dt); _move.Step(dt); _run.Step(dt); _crouch.Step(dt); _lie.Step(dt);
         _air.Step(dt); _falling.Step(dt); _pitch.Step(dt); _held.Step(dt); _squash.Step(dt);
-        _dip.Step(dt); _litter.Step(dt); _arch.Step(dt);
+        _dip.Step(dt); _litter.Step(dt); _arch.Step(dt); _sit.Step(dt);
 
         Pose = new RoamPose
         {
@@ -647,6 +686,7 @@ public sealed class RoamRig
             Chew = _chew,
             Litter = Math.Clamp(_litter.Value, 0f, 1f),
             Arch = Math.Clamp(_arch.Value, 0f, 1.2f),
+            Sit = Math.Clamp(_sit.Value, 0f, 1f),
         };
     }
 

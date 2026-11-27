@@ -350,6 +350,9 @@ internal static class Snapshot
         poses.Add(side with { Lie = 1f });
         poses.Add(new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f, Held = 1f });
         poses.Add(side with { Arch = 1f });
+        poses.Add(side with { Sit = 0.35f });
+        poses.Add(side with { Sit = 0.7f });
+        poses.Add(side with { Sit = 1f });
         var sit = new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f, State = MeowKey.Core.Roam.RoamState.Sit };
         int groomFrom = poses.Count;
         poses.Add(sit);

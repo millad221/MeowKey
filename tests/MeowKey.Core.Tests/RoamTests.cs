@@ -67,7 +67,29 @@ public class RoamTests
         var r = Landed();
         Assert.Equal(900, r.Feet.Y, 0.01f);
         Assert.Equal(RoamState.Sit, r.State);
-        Assert.True(r.Pose.Front > 0.9f);
+        // It sits down side-on, the way it was walking, without turning round.
+        Assert.True(r.Pose.Sit > 0.9f);
+        Assert.True(r.Pose.Front < 0.1f);
+    }
+
+    [Fact]
+    public void GettingUpFromTheDesk_StartsSittingInPlace_WithoutFalling()
+    {
+        var r = new RoamRig(5);
+        r.PlaceSitting(new Vector2(500, 895), Unit, [Floor]);
+        Assert.Equal(RoamState.Sit, r.State);
+        Assert.Equal(new Vector2(500, 900), r.Feet);
+        Assert.True(r.Pose.Front > 0.99f);
+    }
+
+    [Fact]
+    public void ReturningHome_TurnsToFaceYou_OnlyWhenAsked()
+    {
+        var r = Landed();
+        Run(r, 2f, new RoamSenses { FaceViewer = true });
+        Assert.True(r.Pose.Front > 0.95f);
+        Run(r, 2f);
+        Assert.True(r.Pose.Front < 0.05f);
     }
 
     [Fact]

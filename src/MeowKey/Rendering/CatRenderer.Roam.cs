@@ -104,7 +104,9 @@ internal sealed partial class CatRenderer
         var head = cat;
         head.BodyLean = 0f;
         head.BodyShift = Vector2.Zero;
-        head.HeadLook = new Vector2(SideLookShift, cat.HeadLook.Y * 0.5f);
+        // Walking it looks where it goes; sitting it turns its head toward you or the pointer.
+        float look = SideLookShift + (cat.HeadLook.X * MathF.Sign(sx) * 0.8f - SideLookShift) * rp.Sit;
+        head.HeadLook = new Vector2(look, cat.HeadLook.Y * (0.5f + 0.5f * rp.Sit));
         head.HeadOffset = new Vector2(0f, cat.HeadOffset.Y * 0.5f);
         head.HeadTilt = cat.HeadTilt * 0.5f + f.HeadTilt;
         var s = _shapes;

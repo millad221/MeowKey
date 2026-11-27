@@ -14,8 +14,8 @@ namespace MeowKey.App;
 /// </summary>
 internal sealed partial class CatApp
 {
-    /// <summary>The roaming cat is drawn smaller than the desk scene.</summary>
-    private const float RoamScale = 0.55f;
+    /// <summary>The roaming cat is the same size as at its desk, so getting up doesn't make it shrink.</summary>
+    private const float RoamScale = 1f;
     private const float RoamWidth = 300f, RoamHeight = 270f;
     private static readonly Vector2 RoamAnchor = new(150f, 258f);
 
@@ -57,13 +57,19 @@ internal sealed partial class CatApp
 
     private void EnterRoam()
     {
-        // Start where the cat sits now, and let it drop onto whatever is below.
+        // Start sitting exactly where the desk cat sits; on an errand the empty desk stays behind.
         var b = _window.Bounds();
         float deskPpu = _window.PixelsPerUnit;
-        var feet = new Vector2((b.Left + b.Right) / 2f, b.Top + _window.ExtraHeightPx + (_desk.Layout.CatOffset.Y + 236f) * deskPpu);
+        var feet = new Vector2((b.Left + b.Right) / 2f, b.Top + _window.ExtraHeightPx + (_desk.Layout.CatOffset.Y + RoamFigure.FrontFeet.Y) * deskPpu);
+        if (_visiting) ShowDeskGhost(b);
         _roaming = true;
         _window.SetScene(_s.Scale * RoamScale, RoamWidth, RoamHeight, ExtraDip);
-        _roam.Place(feet, _window.PixelsPerUnit);
+        float ppu = _window.PixelsPerUnit;
+        _ledgeCache = LedgeScanner.Scan(_window.Handle, RoamRig.Room * ppu, (2f * RoamRig.EdgeMargin + 20f) * ppu);
+        _roam.PlaceSitting(feet, ppu, _ledgeCache);
+        // Put the window under the paws right away so nothing jumps on the first frame.
+        var tl = feet - RoamAnchorPx;
+        _window.MoveTo((int)MathF.Floor(tl.X), (int)MathF.Floor(tl.Y));
         _tracked = 0;
         _lastScan = double.NegativeInfinity;
         _fullRate = true;
@@ -72,6 +78,7 @@ internal sealed partial class CatApp
     private void ExitRoam()
     {
         _roaming = false;
+        _deskGhost?.Hide();
         _cat.TailLift = 0f;
         _cat.TailCurlBias = 0f;
         _window.SetScene(_s.Scale, SceneLayout.Width, SceneLayout.Height, ExtraDip);
@@ -80,6 +87,21 @@ internal sealed partial class CatApp
         RememberDeskPosition();
         _lastBounds = _window.Bounds();
         _fullRate = true;
+    }
+
+    private StillWindow? _deskGhost;
+
+    /// <summary>A still picture of the desk, keyboard and mouse left where they are while the cat is away.</summary>
+    private void ShowDeskGhost(RECT b)
+    {
+        float ppu = _window.PixelsPerUnit;
+        var layout = _desk.Layout;
+        var world = Matrix3x2.CreateScale(ppu) * Matrix3x2.CreateTranslation(0, _window.ExtraHeightPx);
+        _scene.Prepare(layout, world);
+        float time = (float)_clock.Elapsed.TotalSeconds;
+        var px = _gpu.RenderToPixels(b.Width, b.Height, _ => _scene.Desk.Draw(layout, _desk, world, time), out int stride);
+        _deskGhost ??= new StillWindow();
+        _deskGhost.Show(px, stride, b.Width, b.Height, b.Left, b.Top);
     }
 
     private HitPart RoamHitTest(int screenX, int screenY)

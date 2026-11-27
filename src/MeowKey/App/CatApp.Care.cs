@@ -329,14 +329,17 @@ internal sealed unsafe partial class CatApp : IItemHost
         var spot = ErrandSpot();
         if (spot is not { } at) return;
         s.Goal = at;
-        s.GoalNear = _goingHome ? 30f : 6f;
+        s.GoalNear = 5f;
         s.Follow = false;
         s.Asleep = false;
         s.Sleepy = false;
 
         if (_goingHome)
         {
-            if (_roam.IsGrounded && _roam.State == RoamState.Sit && MathF.Abs(_roam.Feet.X - at.X) < 40f * _window.PixelsPerUnit)
+            // Back at the desk: sit down facing you in its place, then the desk takes over.
+            bool there = _roam.IsGrounded && _roam.State == RoamState.Sit && MathF.Abs(_roam.Feet.X - at.X) < 10f * _window.PixelsPerUnit;
+            s.FaceViewer = there;
+            if (there && _roam.Pose.Front > 0.97f)
             {
                 _goingHome = false;
                 _visiting = false;
@@ -400,6 +403,7 @@ internal sealed unsafe partial class CatApp : IItemHost
         SaveCare();
         foreach (var w in _items) w.Dispose();
         _items.Clear();
+        _deskGhost?.Dispose();
         _careArt?.Dispose();
     }
 }
