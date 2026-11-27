@@ -1,0 +1,121 @@
+using System.Numerics;
+using MeowKey.Core.Behavior;
+using MeowKey.Core.Cat;
+using MeowKey.Core.Roam;
+using Vortice.Direct2D1;
+using Vortice.Mathematics;
+
+namespace MeowKey.Rendering;
+
+/// <summary>The roaming cat: sitting it is the desk cat with its paws on the ground; on the move it is drawn from the side.</summary>
+internal sealed partial class CatRenderer
+{
+    private const float SideLookShift = 1.5f;
+
+    private ID2D1Geometry _sideTorso = null!, _sideHatches = null!;
+    private List<(ID2D1Geometry g, Mark m)> _sideMarks = null!;
+    private RgbaColor _farLeg;
+
+    private void CreateRoamResources(RgbaColor baseColor)
+    {
+        float fur = _look.Hairless ? 0f : Math.Clamp(_look.FurLength, 0f, 1f);
+        _sideTorso = Geo(RoamFigure.TorsoPath(fur));
+        _sideHatches = Geo(RoamFigure.TorsoHatches());
+        _sideMarks = CoatPattern.SideMarks(_look, _marks).Select(m => (Geo(m.Path), m)).ToList();
+        _farLeg = _darkCat ? baseColor.Mix(new RgbaColor(1, 1, 1), 0.1f) : baseColor.Darker(0.12f);
+    }
+
+    /// <param name="world">Roam units (feet at the origin) → target pixels.</param>
+    public void DrawRoam(in CatPose cat, in RoamPose rp, Matrix3x2 world, Particles? particles)
+    {
+        // Turning between the front and side views squashes the drawing through a narrow sliver.
+        if (rp.Front >= 0.5f)
+        {
+            float sx = MathF.Max(0.1f, 2f * rp.Front - 1f);
+            DrawFrontSit(cat, rp, Matrix3x2.CreateScale(sx, 1f) * world, world, particles);
+        }
+        else
+        {
+            float turn = MathF.Max(0.1f, 1f - 2f * rp.Front);
+            float face = MathF.Abs(rp.Face) < 0.1f ? (rp.Face < 0f ? -0.1f : 0.1f) : rp.Face;
+            DrawSide(cat, rp, face * turn, world, particles);
+        }
+    }
+
+    private void DrawFrontSit(in CatPose cat, in RoamPose rp, Matrix3x2 w, Matrix3x2 plain, Particles? particles)
+    {
+        var pose = cat;
+        pose.BodyLean *= 0.4f;
+        pose.BodyShift = Vector2.Zero;
+        // Carried: the body hangs a little longer under the head.
+        var catWorld = Matrix3x2.CreateTranslation(-RoamFigure.FrontFeet)
+                     * Matrix3x2.CreateScale(1f, 1f + 0.08f * rp.Held, new Vector2(0f, -150f)) * w;
+
+        DrawBack(pose, catWorld);
+        foreach (float sd in stackalloc[] { -1f, 1f })
+        {
+            var shoulder = BodyPoint(new Vector2(128f + sd * 27f, 140f), pose);
+            var paw = Vector2.Lerp(new Vector2(128f + sd * 17f, 235f), new Vector2(128f + sd * 44f, 206f), rp.Held);
+            float ext = Vector2.Distance(shoulder, paw) / 85f;
+            float bend = Math.Clamp((1.1f - ext) * 3f, 0.3f, 3f) * sd;
+            DrawArm(shoulder, paw, 0f, 0f, bend, catWorld);
+        }
+        DrawNeck(pose, catWorld);
+        DrawHead(pose, catWorld);
+        if (particles is not null) DrawParticles(particles, Matrix3x2.CreateTranslation(-RoamFigure.FrontFeet) * plain);
+    }
+
+    private void DrawSide(in CatPose cat, in RoamPose rp, float sx, Matrix3x2 plain, Particles? particles)
+    {
+        var ctx = _gpu.Ctx;
+        var w = Matrix3x2.CreateScale(sx, 1f) * plain;
+        var f = RoamFigure.Side(rp, _look.BodyWidth);
+
+        // The tail chain grows toward +x; mirrored, it trails behind the rump.
+        DrawTail(cat, Matrix3x2.CreateScale(-1f, 1f) * Matrix3x2.CreateTranslation(f.TailBase) * w);
+
+        DrawSideLeg(f.HindFar, true, w);
+        DrawSideLeg(f.FrontFar, true, w);
+
+        float b = cat.Breath;
+        ctx.Transform = Matrix3x2.CreateScale(f.TorsoScale * new Vector2(1f + 0.01f * b, 1f + 0.03f * b))
+                      * Matrix3x2.CreateRotation(f.TorsoAngle) * Matrix3x2.CreateTranslation(f.Torso) * w;
+        Part(_sideTorso, _marks.BaseSlot, _sideMarks);
+        ctx.FillGeometry(_sideHatches, B(_hatch));
+
+        DrawSideLeg(f.HindNear, false, w);
+        DrawSideLeg(f.FrontNear, false, w);
+
+        // The same head, turned toward where the cat is going.
+        var head = cat;
+        head.BodyLean = 0f;
+        head.BodyShift = Vector2.Zero;
+        head.HeadLook = new Vector2(SideLookShift, cat.HeadLook.Y * 0.5f);
+        head.HeadOffset = new Vector2(0f, cat.HeadOffset.Y * 0.5f);
+        head.HeadTilt = cat.HeadTilt * 0.5f + f.HeadTilt;
+        var s = _shapes;
+        var toNeck = Matrix3x2.CreateTranslation(-s.HeadPivot) * Matrix3x2.CreateScale(RoamFigure.SideHeadScale);
+        DrawHead(head, toNeck * Matrix3x2.CreateTranslation(f.Neck) * w);
+
+        if (particles is not null)
+            DrawParticles(particles, toNeck * Matrix3x2.CreateTranslation(new Vector2(f.Neck.X * sx, f.Neck.Y)) * plain);
+    }
+
+    private void DrawSideLeg(in SideLeg l, bool far, Matrix3x2 w)
+    {
+        var ctx = _gpu.Ctx;
+        ctx.Transform = w;
+        var paw = l.Paw + new Vector2(0f, -4.5f);
+        float rTop = l.Front ? 12f : 15.5f;
+        var baseColor = Slot(_marks.BaseSlot);
+        using (var leg = D2DPath.ToGeometry(_gpu.Factory, PathData.Limb(l.Top, paw, l.Bend, rTop, 5.2f, 1.6f, 0f)))
+        {
+            ctx.FillGeometry(leg, B(far ? _farLeg : baseColor));
+            CoatPattern.ArmMarks(_marks, l.Top, paw, _frameMarks);
+            FrameMarks(leg);
+        }
+        var pawColor = Slot(_marks.PawSlot);
+        var c = pawColor == baseColor ? (far ? _farLeg : _armTone) : far ? pawColor.Darker(0.1f) : pawColor;
+        ctx.FillEllipse(new Ellipse(paw + new Vector2(2f, 1.6f), 7f, 4.6f), B(c));
+    }
+}

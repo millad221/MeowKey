@@ -1,0 +1,122 @@
+# MeowKey
+
+A cute desktop cat for Windows that sits at a tiny desk and types along with you.
+Every key you press is pressed by the right paw on its own little keyboard, its mouse
+follows your pointer, and when you step away it yawns, grooms itself and falls asleep.
+
+[فارسی](README.fa.md)
+
+![Breeds](docs/images/breeds.png)
+
+## Features
+
+- **Types with you** – the correct paw presses the matching key, which lights up. The keyboard
+  faces the cat, in 3D, so its letters read upside-down to you.
+- **Uses its mouse** – the mini mouse moves with your real pointer; clicks press the right button
+  and scrolling turns the wheel.
+- **Behaves like a real cat** – blinks, breathes, follows the pointer with its eyes, tilts its head
+  when curious, bats at a pointer wiggled in front of its face, startles at a sudden click, gets
+  excited when you type fast, grumpy when you click frantically, yawns, stretches after a nap,
+  grooms its paw and face, snores, and purrs and kneads when you pet its head.
+- **Roams your screen** – turn on *Roam the screen* and the cat leaves its desk: it walks and
+  runs along the tops of your windows and the taskbar, jumps from one window to another, chases
+  the mouse pointer, rides a window you drag, falls when its window closes, and curls up to sleep.
+  Pick it up and throw it, and it lands on its feet.
+- **Every kind of cat** – 12 breeds, 15 coat patterns, 14 accessories, a colour picker for every
+  part, a random-cat button, and your own cats saved by name.
+- **Your own pet** – choose *From a photo* in Settings → Cat and MeowKey reads your cat's fur
+  colours, white markings and coat pattern from the picture and draws it in its own cartoon style.
+- **Stays out of the way** – click-through on empty areas, a lock mode where all clicks pass
+  through, adjustable size and opacity, always-on-top, green-screen mode for streaming.
+- **Privacy mode** – shows only which hand typed, never the real key.
+- **Typing stats** – keys, clicks and words per minute (only counts are stored).
+- **Tiny footprint** – a single native exe, about 25 MB of RAM and well under 1% CPU while idle.
+  Rendering is GPU-accelerated and drops to a low frame rate when nothing moves.
+- **Languages** – English by default, Persian included, and more can be added with a single file
+  (see below).
+
+| | | |
+|---|---|---|
+| ![Typing](docs/images/typing.png) | ![Mouse](docs/images/mouse.png) | ![Yawn](docs/images/yawn.png) |
+| ![Grooming](docs/images/grooming.png) | ![Sleeping](docs/images/sleeping.png) | ![Accessories](docs/images/accessories.png) |
+
+![Roaming poses](docs/images/roaming.png)
+
+## Install
+
+Download `MeowKey-Setup.exe` from the [latest release](../../releases/latest) and run it.
+It installs for the current user only (no admin rights needed). Windows 10 or 11, 64-bit.
+
+Right-click the cat or its tray icon for the menu; double-click the tray icon for settings.
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+Alt+L` | Lock (clicks pass through the cat) |
+| `Ctrl+Alt+P` | Privacy mode |
+| `Ctrl+Alt+H` | Show / hide |
+
+Shortcuts can be changed in Settings → Shortcuts.
+
+## Privacy
+
+MeowKey reads keyboard and mouse input only to animate the cat. Key contents stay in memory for
+the current frame and are never logged, saved or sent anywhere. The app makes no network
+connections. Settings, stats (numbers only) and saved cats live in `%AppData%\MeowKey`.
+A pet photo is read on your computer only to pick colours; the photo itself is not copied or kept.
+While roaming, only the positions of windows are read, never their contents.
+
+## Build from source
+
+Requirements: Windows 10/11 x64, [.NET 10 SDK](https://dotnet.microsoft.com/download), and
+Visual Studio 2022 (or Build Tools) with the **Desktop development with C++** workload, which
+NativeAOT needs for linking. [Inno Setup](https://jrsoftware.org/isinfo.php) is only needed for
+the installer.
+
+```powershell
+./build.ps1              # run tests and publish dist/MeowKey.exe
+./build.ps1 -Installer   # also build dist/MeowKey-Setup.exe
+```
+
+During development:
+
+```powershell
+dotnet test tests/MeowKey.Core.Tests
+dotnet run --project src/MeowKey                  # run the app
+dotnet run --project src/MeowKey -- --perf        # show the resource meter
+dotnet run --project src/MeowKey -- --snapshot out # render the art to PNG files
+```
+
+### Project layout
+
+| Path | Contents |
+|---|---|
+| `src/MeowKey.Core` | Platform-independent logic: animation springs, behaviour state machine, cat shapes, coats, accessories, keyboard layout, settings, stats, sound synthesis |
+| `src/MeowKey` | Windows app: window and input, Direct2D/DirectComposition rendering, tray, settings UI |
+| `tests/MeowKey.Core.Tests` | Unit tests for the core |
+| `installer` | Inno Setup script |
+
+All artwork is drawn from vector shapes in code and all sounds are synthesized, so there are no
+image or audio assets to manage.
+
+## Adding a language
+
+UI text lives in JSON files in [`src/MeowKey/Localization/Languages`](src/MeowKey/Localization/Languages).
+English (`en.json`) is the default and is used for any missing text.
+
+1. Copy `en.json` to a new file named after the language code, e.g. `de.json`.
+2. Set `"code"`, `"name"` (the language's own name, e.g. `"Deutsch"`) and `"rtl"`
+   (`true` for right-to-left scripts such as Arabic or Hebrew).
+3. Translate the values in `"strings"`. Keys you leave out fall back to English.
+
+To try it without building, put the file in a `languages` folder next to `MeowKey.exe` or in
+`%AppData%\MeowKey\languages` and restart the app; it appears under Settings → General and in
+the tray menu. To ship it for everyone, open a pull request adding it to the folder above.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `dotnet test` before submitting and follow the
+existing code style.
+
+## License
+
+[GNU General Public License v3.0](LICENSE)
