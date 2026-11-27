@@ -4,80 +4,64 @@ using MeowKey.Core.Numerics;
 namespace MeowKey.Core.Audio;
 
 /// <summary>
-/// Procedurally synthesized cat sounds (no recorded samples): a "meow" by additive synthesis
-/// through moving vowel formants, and a loopable purr from pulsed, low-passed noise.
+/// Cat sounds: real recordings for the meows and the purr (public domain / CC0, see
+/// Sounds/CREDITS.md), and a synthesized snore. Everything is built as an in-memory WAV.
 /// </summary>
 public static class CatSounds
 {
     private const int Rate = 22050;
+    public const int MeowCount = 3;
 
+    /// <summary>One of the recorded meows, a little higher or lower each time.</summary>
     public static byte[] Meow(float volume, uint seed)
     {
         var rng = new Rng(seed);
-        float dur = rng.Range(0.55f, 0.7f);
-        float pitch = rng.Range(0.92f, 1.1f);
-        int n = (int)(dur * Rate);
+        var (rate, src) = Recording("meow" + (1 + seed % MeowCount));
+        float pitch = rng.Range(0.95f, 1.07f);
+        int n = (int)(src.Length / pitch);
         var buf = new float[n];
-        const int harmonics = 14;
-        var phase = new double[harmonics];
-
         for (int i = 0; i < n; i++)
         {
-            float t = i / (float)Rate;
-            float u = t / dur; // 0..1
-            // Pitch: rises then falls ("mi-AOW"), with a little vibrato.
-            float f0 = pitch * (520f + 260f * MathF.Sin(MathF.PI * MathF.Min(1f, u * 1.4f)) - 90f * u)
-                       * (1f + 0.012f * MathF.Sin(2f * MathF.PI * 6f * t));
-            // Formants glide m → i → a → u.
-            float f1 = Seg(u, 350f, 650f, 1000f, 600f);
-            float f2 = Seg(u, 1200f, 2200f, 1600f, 900f);
-            float sample = 0f;
-            for (int k = 1; k <= harmonics; k++)
-            {
-                float fk = f0 * k;
-                if (fk > Rate * 0.45f) break;
-                float amp = (Resonance(fk, f1, 180f) + 0.6f * Resonance(fk, f2, 260f)) / MathF.Pow(k, 0.5f);
-                phase[k - 1] += 2.0 * Math.PI * fk / Rate;
-                sample += amp * (float)Math.Sin(phase[k - 1]);
-            }
-            // Envelope: soft nasal onset, sustain, gentle release.
-            float env = MathF.Min(1f, t / 0.05f) * MathF.Min(1f, (dur - t) / 0.18f);
-            env *= 0.55f + 0.45f * MathF.Min(1f, u / 0.15f);
-            buf[i] = sample * env;
+            float x = i * pitch;
+            int k = (int)x;
+            float f = x - k;
+            float a = src[Math.Min(k, src.Length - 1)], b = src[Math.Min(k + 1, src.Length - 1)];
+            buf[i] = a + (b - a) * f;
         }
-        return ToWav(buf, volume);
+        return ToWav(buf, volume, rate);
     }
 
-    /// <summary>About two seconds (one breath in and out); loops seamlessly.</summary>
+    /// <summary>About ten seconds of a real purr; loops seamlessly.</summary>
     public static byte[] Purr(float volume)
     {
-        var rng = new Rng(77);
-        // Exhale (stronger, ~26 Hz) then inhale (softer, ~23 Hz); whole pulses so the loop is seamless.
-        int exhalePulses = 28, inhalePulses = 20;
-        float exhaleHz = 26f, inhaleHz = 23f;
-        int exhaleLen = (int)(exhalePulses / exhaleHz * Rate);
-        int inhaleLen = (int)(inhalePulses / inhaleHz * Rate);
-        var buf = new float[exhaleLen + inhaleLen];
+        var (rate, src) = Recording("purr");
+        return ToWav(src, volume, rate);
+    }
 
-        float lp1 = 0, lp2 = 0;
-        const float a = 0.08f; // one-pole low-pass ≈ 300 Hz at 22 kHz
-        for (int i = 0; i < buf.Length; i++)
+    /// <summary>Reads a bundled 16-bit mono WAV.</summary>
+    private static (int rate, float[] samples) Recording(string name)
+    {
+        using var stream = typeof(CatSounds).Assembly.GetManifestResourceStream("MeowKey.Sounds." + name)
+                           ?? throw new InvalidOperationException("Missing sound " + name);
+        var data = new byte[stream.Length];
+        stream.ReadExactly(data);
+        var d = data.AsSpan();
+        int rate = BinaryPrimitives.ReadInt32LittleEndian(d[24..]);
+        int pos = 12;
+        while (pos + 8 <= d.Length)
         {
-            bool exhale = i < exhaleLen;
-            float hz = exhale ? exhaleHz : inhaleHz;
-            int local = exhale ? i : i - exhaleLen;
-            float pulsePos = local * hz / Rate % 1f;              // 0..1 inside one muscle pulse
-            float burst = MathF.Exp(-pulsePos * 9f) * MathF.Min(1f, pulsePos * 40f);
-            float noise = rng.NextFloat() * 2f - 1f;
-            lp1 += a * (noise - lp1);
-            lp2 += a * (lp1 - lp2);
-            float tone = MathF.Sin(2f * MathF.PI * hz * 3f * local / Rate) * 0.25f;
-            float breath = exhale ? 1f : 0.65f;
-            float phaseLen = exhale ? exhaleLen : inhaleLen;
-            float swell = MathF.Sin(MathF.PI * local / phaseLen); // each breath swells and fades
-            buf[i] = (lp2 * 6f + tone) * burst * breath * (0.35f + 0.65f * swell);
+            int size = BinaryPrimitives.ReadInt32LittleEndian(d[(pos + 4)..]);
+            if (d.Slice(pos, 4).SequenceEqual("data"u8))
+            {
+                var pcm = d.Slice(pos + 8, Math.Min(size, d.Length - pos - 8));
+                var samples = new float[pcm.Length / 2];
+                for (int i = 0; i < samples.Length; i++)
+                    samples[i] = BinaryPrimitives.ReadInt16LittleEndian(pcm[(i * 2)..]) / 32768f;
+                return (rate, samples);
+            }
+            pos += 8 + size + (size & 1);
         }
-        return ToWav(buf, volume);
+        throw new InvalidDataException("No audio in " + name);
     }
 
     /// <summary>A soft, cute snore: rumbling inhale, whistly exhale (~3.2 s, loops seamlessly).</summary>
@@ -115,18 +99,7 @@ public static class CatSounds
         return ToWav(buf, volume);
     }
 
-    private static float Seg(float u, float a, float b, float c, float d) =>
-        u < 0.2f ? a + (b - a) * (u / 0.2f)
-        : u < 0.55f ? b + (c - b) * ((u - 0.2f) / 0.35f)
-        : c + (d - c) * ((u - 0.55f) / 0.45f);
-
-    private static float Resonance(float f, float center, float bandwidth)
-    {
-        float x = (f - center) / bandwidth;
-        return 1f / (1f + x * x);
-    }
-
-    private static byte[] ToWav(float[] buf, float volume)
+    private static byte[] ToWav(float[] buf, float volume, int rate = Rate)
     {
         float peak = 1e-6f;
         foreach (var v in buf) peak = MathF.Max(peak, MathF.Abs(v));
@@ -141,8 +114,8 @@ public static class CatSounds
         BinaryPrimitives.WriteInt32LittleEndian(s[16..], 16);
         BinaryPrimitives.WriteInt16LittleEndian(s[20..], 1);      // PCM
         BinaryPrimitives.WriteInt16LittleEndian(s[22..], 1);      // mono
-        BinaryPrimitives.WriteInt32LittleEndian(s[24..], Rate);
-        BinaryPrimitives.WriteInt32LittleEndian(s[28..], Rate * 2);
+        BinaryPrimitives.WriteInt32LittleEndian(s[24..], rate);
+        BinaryPrimitives.WriteInt32LittleEndian(s[28..], rate * 2);
         BinaryPrimitives.WriteInt16LittleEndian(s[32..], 2);
         BinaryPrimitives.WriteInt16LittleEndian(s[34..], 16);
         "data"u8.CopyTo(s[36..]);

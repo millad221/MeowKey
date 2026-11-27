@@ -120,3 +120,6 @@ existing code style.
 ## License
 
 [GNU General Public License v3.0](LICENSE)
+
+The meow and purr recordings are public domain / CC0; see
+[the sound credits](src/MeowKey.Core/Audio/Sounds/CREDITS.md).

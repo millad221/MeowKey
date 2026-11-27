@@ -5,13 +5,13 @@ namespace MeowKey.Platform;
 public enum LoopSound : byte { None, Purr, Snore }
 
 /// <summary>
-/// Plays the synthesized sounds with PlaySound from memory (no audio engine loaded, ~zero cost
+/// Plays the cat sounds with PlaySound from memory (no audio engine loaded, ~zero cost
 /// when silent). Buffers are pinned because playback is asynchronous. One sound at a time.
 /// </summary>
 internal sealed unsafe class SoundPlayer : IDisposable
 {
     private byte[]? _purr, _snore;
-    private readonly byte[]?[] _meows = new byte[3][];
+    private readonly byte[]?[] _meows = new byte[CatSounds.MeowCount][];
     private float _volume = -1f;
     private LoopSound _loop;
     private int _nextMeow;
@@ -40,7 +40,7 @@ internal sealed unsafe class SoundPlayer : IDisposable
     {
         if (!Enabled || _volume <= 0f) return;
         int i = _nextMeow++ % _meows.Length;
-        _meows[i] ??= Pinned(CatSounds.Meow(_volume, (uint)(i * 101 + 5)));
+        _meows[i] ??= Pinned(CatSounds.Meow(_volume, (uint)i));
         _loop = LoopSound.None;
         fixed (byte* p = _meows[i]) Win32.PlaySound(p, 0, Win32.SND_MEMORY | Win32.SND_ASYNC | Win32.SND_NODEFAULT);
     }

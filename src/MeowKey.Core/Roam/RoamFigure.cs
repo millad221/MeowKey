@@ -71,7 +71,7 @@ public static class RoamFigure
         float cy = -60f + bob + 15f * cr + 31f * lie + 10f * sq;
         float stretch = run * mv * 0.07f * MathF.Sin(tau * ph) + 0.1f * air * (1f - fall);
         var scale = new Vector2(bw * (1f + stretch + 0.06f * lie + 0.06f * sq), 1f - 0.1f * lie - 0.1f * sq);
-        float angle = -(p.Pitch + run * mv * 0.06f * MathF.Cos(tau * ph)) + 0.06f * cr;
+        float angle = -(0.6f * p.Pitch + run * mv * 0.06f * MathF.Cos(tau * ph)) + 0.06f * cr;
         var torso = new Vector2(0f, cy);
         var rot = Matrix3x2.CreateRotation(angle);
         Vector2 At(float lx, float ly) => torso + Vector2.Transform(new Vector2(lx * scale.X, ly * scale.Y), rot);
@@ -114,7 +114,7 @@ public static class RoamFigure
             var (paw, up) = Foot(offset, front ? frontX : hindX);
 
             // In the air the legs stretch out, then the front paws reach down for the landing.
-            var flyUp = front ? new Vector2(52f, cy + 30f) : new Vector2(-64f, cy + 34f);
+            var flyUp = front ? new Vector2(58f, cy + 22f) : new Vector2(-72f, cy + 40f);
             var flyDown = front ? new Vector2(36f, -2f) : new Vector2(-42f, -12f);
             paw = Vector2.Lerp(paw, Vector2.Lerp(flyUp, flyDown, fall), air);
             // Curled up asleep: front paws tucked forward, hind legs folded under.

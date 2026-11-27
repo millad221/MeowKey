@@ -63,4 +63,7 @@
 
 [GNU GPL v3.0](LICENSE)
 
+صداهای میو و خرخر ضبط واقعی با مجوز آزاد (مالکیت عمومی / CC0) هستند؛
+[منابع صداها](src/MeowKey.Core/Audio/Sounds/CREDITS.md).
+
 </div>

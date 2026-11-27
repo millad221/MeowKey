@@ -9,6 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Audio\Sounds\*.wav" LogicalName="MeowKey.Sounds.%(Filename)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="MeowKey.Core.Tests" />
   </ItemGroup>
 

@@ -338,7 +338,7 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
                 _scroll = 0;
             }
         }
-        ui.Label(ui.R(24, H - 52, 156, 28), "v1.0", 11, Ui.Muted, align: Vortice.DirectWrite.TextAlignment.Center);
+        ui.Label(ui.R(24, H - 52, 156, 28), "v1.0.1", 11, Ui.Muted, align: Vortice.DirectWrite.TextAlignment.Center);
     }
 
     private void Title(Ui ui, string key) => ui.Label(ui.R(ContentX, 16, ContentW, 40), Strings.T(key), 20, Ui.Text, bold: true);

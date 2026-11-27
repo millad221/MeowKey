@@ -26,22 +26,25 @@ public class CatSoundsTests
     private static double Rms(short[] s) => Math.Sqrt(s.Average(x => (double)x * x));
 
     [Fact]
-    public void Meow_IsValid_Audible_NotClipped()
+    public void EveryMeow_IsValid_Audible_NotClipped()
     {
-        var (rate, s) = Parse(CatSounds.Meow(0.8f, seed: 1));
-        Assert.InRange(s.Length / (double)rate, 0.4, 1.0);
-        Assert.True(Rms(s) > 1000);
-        Assert.True(s.Max(x => Math.Abs((int)x)) <= 32767 * 0.8 + 1);
+        for (uint i = 0; i < CatSounds.MeowCount; i++)
+        {
+            var (rate, s) = Parse(CatSounds.Meow(0.8f, i));
+            Assert.InRange(s.Length / (double)rate, 0.4, 1.4);
+            Assert.True(Rms(s) > 1000);
+            Assert.True(s.Max(x => Math.Abs((int)x)) <= 32767 * 0.8 + 1);
+        }
     }
 
     [Fact]
     public void Purr_IsValid_AndLoopable()
     {
         var (rate, s) = Parse(CatSounds.Purr(0.6f));
-        Assert.InRange(s.Length / (double)rate, 1.5, 3.0);
+        Assert.InRange(s.Length / (double)rate, 8.0, 12.0);
         Assert.True(Rms(s) > 500);
-        // Seamless loop: both ends are near silence between pulses.
-        Assert.True(Math.Abs((int)s[0]) < 2000 && Math.Abs((int)s[^1]) < 2000);
+        // Seamless loop: the last sample runs straight into the first.
+        Assert.True(Math.Abs(s[0] - s[^1]) < 600);
     }
 
     [Fact]
