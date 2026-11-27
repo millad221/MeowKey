@@ -11,6 +11,7 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <OptimizationPreference>Speed</OptimizationPreference>
+    <DebugType>none</DebugType>
     <StackTraceSupport>false</StackTraceSupport>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <!-- SharpGen.Runtime (Vortice) reports IL2104; verified harmless under NativeAOT in spike -->
