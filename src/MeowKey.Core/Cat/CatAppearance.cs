@@ -5,6 +5,14 @@ public enum CoatKind : byte
     Solid, Mackerel, Spotted, Tuxedo, Calico, Tortie, Point, Bicolor, Van, Mitted, Shaded, Ticked, Cream, Smoke, WhiteBelly,
 }
 
+public enum MarkPart : byte { Head, Body }
+
+/// <summary>
+/// A marking traced from a photo of the user's own cat: closed loops in part-relative units
+/// (-1..1 across the head or the torso), filled together so holes stay holes.
+/// </summary>
+public sealed record PhotoMark(MarkPart Part, RgbaColor Color, System.Numerics.Vector2[][] Loops);
+
 public enum HeadAccessory : byte { None, Beanie, PartyHat, Crown, BunnyEars, Bow, Headphones, Antlers }
 public enum NeckAccessory : byte { None, CollarBell, BowTie, Scarf, Bandana }
 public enum FaceAccessory : byte { None, RoundGlasses, Sunglasses, Monocle }
@@ -70,6 +78,10 @@ public sealed record CatAppearance
     public NeckAccessory Neck { get; init; }
     public FaceAccessory Face { get; init; }
     public RgbaColor AccessoryColor { get; init; } = RgbaColor.FromHex("#E8505B");
+
+    // ---- From a photo ----------------------------------------------------------------------
+    /// <summary>The real cat's own markings, traced from its photo; they replace the coat's generic head and chest marks.</summary>
+    public IReadOnlyList<PhotoMark>? PhotoMarks { get; init; }
 
     public RgbaColor IrisRightOrLeft => IrisRight ?? Iris;
 

@@ -185,7 +185,7 @@ internal sealed partial class CatRenderer : IDisposable
     private void DrawMark(ID2D1Geometry g, Mark m)
     {
         var ctx = _gpu.Ctx;
-        var color = Slot(m.Slot);
+        var color = m.Color ?? Slot(m.Slot);
         if (!m.Soft)
         {
             ctx.FillGeometry(g, B(color, m.Alpha));
@@ -299,11 +299,22 @@ internal sealed partial class CatRenderer : IDisposable
 
     /// <summary>One front leg reaching from the shoulder to the paw (scene units).</summary>
     /// <param name="bend">Elbow bend in design units (+ bows toward the screen's right).</param>
-    public void DrawArm(Vector2 shoulder, Vector2 paw, float lift, float press, float bend, Matrix3x2 sceneWorld)
+    /// <param name="overFace">The paw is raised in front of the face (grooming, swatting).</param>
+    public void DrawArm(Vector2 shoulder, Vector2 paw, float lift, float press, float bend, Matrix3x2 sceneWorld, bool overFace = false)
     {
         var ctx = _gpu.Ctx;
-        ctx.Transform = sceneWorld;
         var p = paw + new Vector2(0, -6f * lift + 1f * press);
+        if (overFace)
+        {
+            // Fur against fur of the same colour: a soft shadow under the forearm keeps a raised
+            // paw readable over the face without drawing any line around it.
+            ctx.Transform = Matrix3x2.CreateTranslation(1.4f, 2.6f) * sceneWorld;
+            var shade = (_darkCat ? Slot(_marks.BaseSlot).Darker(0.45f) : Slot(_marks.BaseSlot).Darker(0.3f)).WithAlpha(0.4f);
+            using var fore = D2DPath.ToGeometry(_gpu.Factory, PathData.Limb(Vector2.Lerp(shoulder, p, 0.5f), p, bend * 0.5f, 9f, ArmWristR, 1.2f, 0f));
+            ctx.FillGeometry(fore, B(shade));
+            ctx.FillEllipse(new Ellipse(p + new Vector2(0, 1.4f), 7.6f, 5.2f), B(shade));
+        }
+        ctx.Transform = sceneWorld;
         // The leg is part of the silhouette: it leaves the body broad at the shoulder, where its
         // outer edge continues the flank, and thins toward the wrist. Same colour as the body and
         // no lines, so it only shows where it reaches past the body or crosses the chest patch.

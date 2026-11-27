@@ -102,6 +102,7 @@ internal sealed unsafe class CatWindow
                 Dpi = actual;
                 Resize();
             }
+            KeepOnScreen();
         }
     }
 
@@ -160,6 +161,23 @@ internal sealed unsafe class CatWindow
 
     public void MoveTo(int x, int y) =>
         SetWindowPos(Handle, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+    /// <summary>
+    /// Pulls the window back inside its monitor's work area (it may dip a little into the taskbar,
+    /// where the cat sits). A size change or a saved position from a bigger cat can otherwise
+    /// leave it below the screen.
+    /// </summary>
+    public void KeepOnScreen()
+    {
+        var mi = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
+        if (!GetMonitorInfo(MonitorFromWindow(Handle, MONITOR_DEFAULTTONEAREST), &mi)) return;
+        GetWindowRect(Handle, out var r);
+        var work = mi.rcWork;
+        int dip = (int)(12 * Dpi / 96f);
+        int x = Math.Clamp(r.Left, work.Left, Math.Max(work.Left, work.Right - r.Width));
+        int y = Math.Clamp(r.Top, work.Top, Math.Max(work.Top, work.Bottom + dip - r.Height));
+        if (x != r.Left || y != r.Top) MoveTo(x, y);
+    }
 
     private void Resize()
     {

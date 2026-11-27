@@ -37,6 +37,8 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     private readonly ActivityMachine _mood;
     private readonly RoamRig _roam;
     private readonly SoundPlayer _sound = new();
+    private readonly Updater _updater = new();
+    private UpdateState _lastUpdateState;
     private PerfOverlay? _perf;
     private Tray? _tray;
     private nint _trayIcon;
@@ -81,13 +83,16 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         RawInput.Register(_window.Handle);
         ApplySettings();
         CreateTray(look);
+        InitCare();
         _window.SetVisible(!_s.Hidden);
+        foreach (var item in _items) item.SetVisible(!_s.Hidden);
         _lastBounds = _window.Bounds();
     }
 
     public AppSettings Settings => _s;
     private bool ShowPerf => _s.ShowPerf || _forcePerf;
     public CatLibrary Library => _library;
+    public Updater Updater => _updater;
     public TypingStats Stats => _stats;
     public string CurrentCatId => _s.CatId;
     public nint IconHandle => _trayIcon;
@@ -116,6 +121,11 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         if (ShowPerf && _perf is null) _perf = new PerfOverlay(_gpu);
         if (!ShowPerf && _perf is not null) { _perf.Dispose(); _perf = null; }
         ApplyWindowScene();
+        if (_careArt is not null && MathF.Abs(ItemPpu - _itemPpu) > 1e-3f)
+        {
+            _itemPpu = ItemPpu;
+            RenderItems();
+        }
 
         RegisterHotkeys();
         _fullRate = true;
@@ -279,6 +289,10 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         {
             OpenSettings();
         }
+        else if (mouseMessage == Tray.BalloonClicked && _updater.State == UpdateState.Available)
+        {
+            OpenSettings("general");
+        }
     }
 
     public void TaskbarRecreated() => _tray?.Add();
@@ -287,14 +301,23 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     {
         _s.Hidden = !_s.Hidden;
         _window.SetVisible(!_s.Hidden);
+        foreach (var w in _items) w.SetVisible(!_s.Hidden);
         SaveSettings();
         _fullRate = true;
     }
 
-    public void OpenSettings()
+    public void OpenSettings() => OpenSettings(null);
+
+    public void OpenSettings(string? tab)
     {
-        if (_settingsWindow is { IsOpen: true }) { _settingsWindow.Focus(); return; }
+        if (_settingsWindow is { IsOpen: true })
+        {
+            if (tab is not null) _settingsWindow.ShowTab(tab);
+            _settingsWindow.Focus();
+            return;
+        }
         _settingsWindow = new SettingsWindow(this);
+        if (tab is not null) _settingsWindow.ShowTab(tab);
         _settingsWindow.Open();
     }
 
@@ -314,6 +337,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         {
             if (!PumpMessages()) return;
             _settingsWindow?.Tick();
+            PollUpdates();
 
             if (!_window.IsVisible)
             {
@@ -342,6 +366,30 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
             }
 
             RenderFrame();
+        }
+    }
+
+    /// <summary>A daily look for a new version, a notification when one is found, and the hand-over to the installer.</summary>
+    private void PollUpdates()
+    {
+        long unix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (_s.CheckUpdates && _clock.Elapsed.TotalSeconds > 20 && unix - _s.LastUpdateCheck > 24 * 3600 && !_updater.Busy)
+        {
+            _s.LastUpdateCheck = unix;
+            SaveSettings();
+            _updater.Check();
+        }
+        var state = _updater.State;
+        if (state == _lastUpdateState) return;
+        _lastUpdateState = state;
+        _settingsWindow?.Refresh();
+        if (state == UpdateState.Available && _updater.Latest is { } v)
+            _tray?.Notify(Strings.T("app"), string.Format(Strings.T("updateAvailable"), v));
+        else if (state == UpdateState.Ready)
+        {
+            SaveSettings();
+            _stats.Save();
+            if (_updater.Install()) Exit();
         }
     }
 
@@ -377,6 +425,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         GetCursorPos(out var cursor);
         bool cursorMoved = cursor.X != _lastCursor.X || cursor.Y != _lastCursor.Y;
         _lastCursor = cursor;
+        UpdateCare(dt, now);
         if (_roaming)
         {
             RenderRoamFrame(t0, now, dt, cursor, cursorMoved);
@@ -448,6 +497,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         ctx.BeginDraw();
         ClearTarget();
         _scene.Draw(_cat.Pose, _desk, layout, world, (float)now, _cat.Particles);
+        DrawWish(layout.HeadCenter, 1f, world);
         _perf?.Draw(_window.Dpi / 96f, _gpu.Width, _window.ExtraHeightPx);
 
         double workMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
@@ -481,6 +531,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _tray?.Dispose();
         if (_trayIcon != 0) DestroyIcon(_trayIcon);
         _perf?.Dispose();
+        DisposeCare();
         _scene.Dispose();
         _gpu.Dispose();
     }

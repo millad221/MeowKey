@@ -25,6 +25,7 @@ internal sealed partial class CatApp
     private Box _trackedBox;
     /// <summary>Sub-pixel part of the cat's position, drawn inside the window.</summary>
     private Vector2 _sub;
+    private readonly RoamPaws _paws = new();
 
     private int ExtraDip => ShowPerf ? PerfHeightDip : 0;
 
@@ -32,10 +33,26 @@ internal sealed partial class CatApp
 
     private void ApplyWindowScene()
     {
-        if (_s.Roam && !_roaming) EnterRoam();
-        else if (!_s.Roam && _roaming) ExitRoam();
+        bool want = _s.Roam || _visiting;
+        if (want && !_roaming) EnterRoam();
+        else if (!want && _roaming) ExitRoam();
         else if (_roaming) _window.SetScene(_s.Scale * RoamScale, RoamWidth, RoamHeight, ExtraDip);
-        else _window.SetScale(_s.Scale, ExtraDip);
+        else
+        {
+            _window.SetScale(_s.Scale, ExtraDip);
+            _window.KeepOnScreen();
+            RememberDeskPosition();
+        }
+    }
+
+    /// <summary>The desk is restored at its top-left corner, so keep that in step with size changes.</summary>
+    private void RememberDeskPosition()
+    {
+        var b = _window.Bounds();
+        if (_s.PosX == b.Left && _s.PosY == b.Top) return;
+        _s.PosX = b.Left;
+        _s.PosY = b.Top;
+        SaveSettings();
     }
 
     private void EnterRoam()
@@ -59,6 +76,8 @@ internal sealed partial class CatApp
         _cat.TailCurlBias = 0f;
         _window.SetScene(_s.Scale, SceneLayout.Width, SceneLayout.Height, ExtraDip);
         if (_s.PosX is { } x && _s.PosY is { } y) _window.MoveTo(x, y);
+        _window.KeepOnScreen();
+        RememberDeskPosition();
         _lastBounds = _window.Bounds();
         _fullRate = true;
     }
@@ -74,7 +93,8 @@ internal sealed partial class CatApp
     private void ScanLedges()
     {
         float ppu = _window.PixelsPerUnit;
-        _roam.SetLedges(LedgeScanner.Scan(_window.Handle, RoamRig.Room * ppu, (2f * RoamRig.EdgeMargin + 20f) * ppu));
+        _ledgeCache = LedgeScanner.Scan(_window.Handle, RoamRig.Room * ppu, (2f * RoamRig.EdgeMargin + 20f) * ppu);
+        _roam.SetLedges(_ledgeCache);
     }
 
     /// <summary>Keeps the cat on a window that is being moved, between full scans.</summary>
@@ -138,18 +158,28 @@ internal sealed partial class CatApp
         _keysThisFrame = _clicksThisFrame = 0;
         if (_mood.TakeMeow()) _sound.Meow();
         _sound.Loop(_mood.IsPurring ? LoopSound.Purr : _mood.IsSnoring ? LoopSound.Snore : LoopSound.None);
-        _cat.Apply(_mood.Output with { Paw = null, KneadBlend = 0f, StretchBlend = 0f });
-
-        _roam.Update(dt, ppu, new RoamSenses
+        var mood = _mood.Output;
+        var senses = new RoamSenses
         {
             Cursor = pointer,
             CursorMoved = cursorMoved && !_window.IsInteracting,
             Asleep = _mood.IsAsleep,
             Sleepy = _mood.State == Core.Behavior.Activity.Sleepy,
+            Busy = _mood.State == Core.Behavior.Activity.Grooming,
             Petted = _petHeld || _mood.IsPurring,
             Follow = _s.RoamFollow,
-        });
+        };
+        if (_wish == Core.Care.Need.Love && _errand is null && !_goingHome)
+        {
+            // Wants to be petted: come over to the pointer.
+            senses.Follow = true;
+            senses.CursorMoved = true;
+        }
+        ErrandSenses(ref senses, dt);
+        _cat.Apply(ActMood(mood with { KneadBlend = 0f, StretchBlend = 0f }, (float)now));
+        _roam.Update(dt, ppu, senses);
         var rp = _roam.Pose;
+        _paws.Update(dt, _act == RoamAct.None ? mood.Paw : null, rp.State == RoamState.Sit && rp.Front > 0.9f);
         (_cat.TailLift, _cat.TailCurlBias) = RoamFigure.Tail(rp);
         _cat.SetBodyInfluence(0f, Vector2.Zero);
         _cat.Update(dt, (pointer - head) / ppu, new Vector2(_roam.Facing * 300f, 0f), rp.Front < 0.5f ? 0.85f : 0f);
@@ -173,13 +203,15 @@ internal sealed partial class CatApp
         }
 
         _window.SetClickThrough(_s.Locked || RoamHitTest(cursor.X, cursor.Y) == HitPart.None);
-        _fullRate = cursorMoved || _roam.NeedsFullRate || _cat.NeedsFullRate || _window.IsInteracting;
+        _fullRate = cursorMoved || _roam.NeedsFullRate || _cat.NeedsFullRate || _paws.IsMoving || _window.IsInteracting;
 
         var ctx = _gpu.Ctx;
         var world = Matrix3x2.CreateScale(ppu) * Matrix3x2.CreateTranslation(anchor + _sub);
         ctx.BeginDraw();
         ClearTarget();
-        _scene.Cat.DrawRoam(_cat.Pose, rp, world, _cat.Particles);
+        _scene.Cat.DrawRoam(_cat.Pose, rp, world, _cat.Particles, _paws);
+        if (rp.Litter > 0.3f) _careArt.DrawLitterFront(world);
+        DrawWish(RoamFigure.HeadCenter(rp), rp.Front >= 0.5f || rp.Face >= 0f ? 1f : -1f, world);
         _perf?.Draw(_window.Dpi / 96f, _gpu.Width, _window.ExtraHeightPx);
         double workMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         _gpu.EndDrawAndPresent();

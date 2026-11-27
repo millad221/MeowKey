@@ -90,6 +90,13 @@ public sealed class CatLibrary
     }
 }
 
+internal sealed class PhotoMarkFile
+{
+    public MarkPart Part { get; set; }
+    public string Color { get; set; } = "";
+    public List<float[]> Loops { get; set; } = new();
+}
+
 /// <summary>On-disk form of a cat (colors as hex strings, enums as names).</summary>
 internal sealed class CatFile
 {
@@ -104,9 +111,16 @@ internal sealed class CatFile
     public HeadAccessory Head { get; set; }
     public NeckAccessory Neck { get; set; }
     public FaceAccessory Face { get; set; }
+    /// <summary>Markings traced from a photo; each loop is a flat list of x, y pairs.</summary>
+    public List<PhotoMarkFile>? Marks { get; set; }
 
     public static CatFile From(string name, CatAppearance a) => new()
     {
+        Marks = a.PhotoMarks?.Select(p => new PhotoMarkFile
+        {
+            Part = p.Part, Color = p.Color.ToHex(),
+            Loops = p.Loops.Select(l => l.SelectMany(v => new[] { MathF.Round(v.X, 4), MathF.Round(v.Y, 4) }).ToArray()).ToList(),
+        }).ToList(),
         Name = name,
         Breed = a.BreedId,
         Coat = a.Coat,
@@ -162,6 +176,15 @@ internal sealed class CatFile
             MuzzleSize = S("muzzleSize", d.MuzzleSize, 0.7f, 1.3f), NoseLift = S("noseLift", d.NoseLift, 0f, 8f),
             BodyWidth = S("bodyWidth", d.BodyWidth, 0.85f, 1.2f), FurLength = S("furLength", d.FurLength, 0f, 1f),
             TailFluff = S("tailFluff", d.TailFluff, 0.5f, 1.8f), TailLength = S("tailLength", d.TailLength, 0f, 1f),
+            PhotoMarks = Marks?.Where(m => m.Loops is { Count: > 0 } && Enum.IsDefined(m.Part)).Select(m => new PhotoMark(
+                m.Part, RgbaColor.FromHex(string.IsNullOrEmpty(m.Color) ? "#000000" : m.Color),
+                m.Loops.Where(l => l is { Length: >= 6 }).Select(l =>
+                {
+                    var pts = new System.Numerics.Vector2[l.Length / 2];
+                    for (int i = 0; i < pts.Length; i++)
+                        pts[i] = new System.Numerics.Vector2(Math.Clamp(l[2 * i], -2f, 2f), Math.Clamp(l[2 * i + 1], -2f, 2f));
+                    return pts;
+                }).ToArray())).ToList(),
         };
     }
 }
@@ -169,4 +192,5 @@ internal sealed class CatFile
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UseStringEnumConverter = true, AllowTrailingCommas = true, ReadCommentHandling = JsonCommentHandling.Skip)]
 [JsonSerializable(typeof(CatFile))]
+[JsonSerializable(typeof(PhotoMarkFile))]
 internal sealed partial class CatJsonContext : JsonSerializerContext;

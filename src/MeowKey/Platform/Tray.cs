@@ -7,7 +7,9 @@ internal sealed unsafe partial class Tray : IDisposable
 {
     public const uint CallbackMessage = Win32.WM_APP + 1;
     private const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2;
-    private const uint NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4;
+    private const uint NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10;
+    /// <summary>The user clicked the notification balloon.</summary>
+    public const uint BalloonClicked = 0x0405;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NOTIFYICONDATAW
@@ -76,6 +78,19 @@ internal sealed unsafe partial class Tray : IDisposable
         _tip = tip;
         var d = Data();
         if (!ShellNotifyIcon(NIM_MODIFY, &d)) Add();
+    }
+
+    /// <summary>A Windows notification from the tray icon.</summary>
+    public void Notify(string title, string text)
+    {
+        var d = Data();
+        d.uFlags |= NIF_INFO;
+        d.dwInfoFlags = 1; // NIIF_INFO
+        var t = title.AsSpan(0, Math.Min(title.Length, 63));
+        for (int i = 0; i < t.Length; i++) d.szInfoTitle[i] = t[i];
+        var b = text.AsSpan(0, Math.Min(text.Length, 255));
+        for (int i = 0; i < b.Length; i++) d.szInfo[i] = b[i];
+        ShellNotifyIcon(NIM_MODIFY, &d);
     }
 
     public void Dispose()

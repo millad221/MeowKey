@@ -6,7 +6,7 @@ namespace MeowKey.Core.Cat;
 public enum ColorSlot : byte { Fur, Pattern, Secondary, White, Belly }
 
 /// <summary>A coat marking: drawn clipped to its body part. Soft marks fade at the edges.</summary>
-public readonly record struct Mark(PathData Path, ColorSlot Slot, float Alpha = 1f, bool Soft = false);
+public readonly record struct Mark(PathData Path, ColorSlot Slot, float Alpha = 1f, bool Soft = false, RgbaColor? Color = null);
 
 /// <summary>How a coat pattern paints each part of the cat.</summary>
 public sealed class CoatMarks
@@ -195,6 +195,27 @@ public static class CoatPattern
                       * Matrix3x2.CreateTranslation(s.BodyCenter);
         for (int i = 0; i < m.Head.Count; i++) m.Head[i] = m.Head[i] with { Path = m.Head[i].Path.Transformed(headMap) };
         for (int i = 0; i < m.Body.Count; i++) m.Body[i] = m.Body[i] with { Path = m.Body[i].Path.Transformed(bodyMap) };
+
+        // A cat made from a photo wears its own markings instead of the generic ones.
+        if (a.PhotoMarks is { Count: > 0 } photo)
+        {
+            if (photo.Any(p => p.Part == MarkPart.Head)) m.Head.Clear();
+            if (photo.Any(p => p.Part == MarkPart.Body)) m.Body.Clear();
+            foreach (var p in photo)
+            {
+                var center = p.Part == MarkPart.Head ? s.HeadCenter : s.BodyCenter;
+                var half = p.Part == MarkPart.Head ? new Vector2(s.HeadRx, s.HeadRy) : s.BodyHalf;
+                var path = new PathData();
+                foreach (var loop in p.Loops)
+                {
+                    if (loop.Length < 3) continue;
+                    var pts = new Vector2[loop.Length];
+                    for (int i = 0; i < loop.Length; i++) pts[i] = center + loop[i] * half;
+                    path.Append(PathData.SmoothClosed(pts, 0.45f));
+                }
+                (p.Part == MarkPart.Head ? m.Head : m.Body).Add(new Mark(path, ColorSlot.Fur, 1f, false, p.Color));
+            }
+        }
         return m;
     }
 

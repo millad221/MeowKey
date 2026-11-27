@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MeowKey.Core.Care;
 using System.Text.Json.Serialization;
 
 namespace MeowKey.Core.Settings;
@@ -47,6 +48,18 @@ public sealed class AppSettings
     public bool Roam { get; set; }
     /// <summary>While roaming, the cat chases the mouse pointer.</summary>
     public bool RoamFollow { get; set; } = true;
+    /// <summary>The cat gets hungry, thirsty, needs its litter box and wants to be petted.</summary>
+    public bool Needs { get; set; } = true;
+    /// <summary>How quickly needs come back (1 = normal).</summary>
+    public float NeedsPace { get; set; } = 1f;
+    /// <summary>Bowls and the litter box on the screen.</summary>
+    public List<CareItem> Items { get; set; } = new();
+    /// <summary>Food, water, litter and love, 0..1 (kept between runs).</summary>
+    public float[] NeedLevels { get; set; } = new float[4];
+    /// <summary>Look for a new version on GitHub once a day.</summary>
+    public bool CheckUpdates { get; set; } = true;
+    /// <summary>Unix time of the last update check.</summary>
+    public long LastUpdateCheck { get; set; }
 
     /// <summary>Clamps every value into its valid range.</summary>
     public void Sanitize()
@@ -63,9 +76,21 @@ public sealed class AppSettings
         if (string.IsNullOrWhiteSpace(CatId)) CatId = "domestic";
         if (string.IsNullOrWhiteSpace(DeskTheme)) DeskTheme = "charcoal";
         if (string.IsNullOrWhiteSpace(GreenColor)) GreenColor = "#00B140";
+        NeedsPace = float.IsFinite(NeedsPace) ? Math.Clamp(NeedsPace, 0.25f, 8f) : 1f;
+        Items ??= new();
+        Items.RemoveAll(i => i is null || !float.IsFinite(i.X) || !float.IsFinite(i.Y));
+        foreach (var i in Items) i.Level = float.IsFinite(i.Level) ? Math.Clamp(i.Level, 0f, 1f) : 1f;
+        if (NeedLevels is not { Length: 4 }) NeedLevels = new float[4];
+        for (int k = 0; k < 4; k++) NeedLevels[k] = float.IsFinite(NeedLevels[k]) ? Math.Clamp(NeedLevels[k], 0f, 1f) : 0f;
     }
 
-    public AppSettings Clone() => (AppSettings)MemberwiseClone();
+    public AppSettings Clone()
+    {
+        var c = (AppSettings)MemberwiseClone();
+        c.Items = Items.Select(i => new CareItem { Kind = i.Kind, X = i.X, Y = i.Y, Level = i.Level }).ToList();
+        c.NeedLevels = (float[])NeedLevels.Clone();
+        return c;
+    }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -77,7 +102,8 @@ internal sealed partial class SettingsJsonContext : JsonSerializerContext;
 /// <summary>Loads/saves settings safely: atomic writes, corrupt files backed up, defaults on error.</summary>
 public static class SettingsStore
 {
-    public static string DefaultDirectory =>
+    /// <summary>Where settings, stats and saved cats live (can be pointed elsewhere with --data).</summary>
+    public static string DefaultDirectory { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MeowKey");
 
     public static AppSettings Load(string path)

@@ -14,12 +14,26 @@ internal static class Program
             return Snapshot.Run(args[1]);
         if (args.Length >= 2 && args[0] == "--animate")
             return Snapshot.Animate(args[1]);
+        if (args.Length >= 2 && args[0] == "--check-update")
+        {
+            var u = new Updater();
+            u.Check();
+            for (int i = 0; i < 300 && (u.State is UpdateState.Idle or UpdateState.Checking); i++) Thread.Sleep(100);
+            File.WriteAllText(args[1], $"{u.State} current {Updater.Current} latest {u.Latest}");
+            return 0;
+        }
         if (args.Length >= 3 && args[0] == "--photo")
-            return Snapshot.Photo(args[1], args[2]);
+            return Snapshot.Photo(args[1], args[2], args.Length >= 7
+                ? new MeowKey.Core.Desk.RectF(float.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture), float.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture),
+                                             float.Parse(args[5], System.Globalization.CultureInfo.InvariantCulture), float.Parse(args[6], System.Globalization.CultureInfo.InvariantCulture))
+                : null);
         if (args.Length >= 2 && args[0] == "--roam")
             return Snapshot.Roam(args[1]);
         if (args.Length >= 2 && args[0] == "--make-icon")
             return IconFactory.WriteIco(args[1]);
+
+        int data = Array.IndexOf(args, "--data");
+        if (data >= 0 && data + 1 < args.Length) SettingsStore.DefaultDirectory = Path.GetFullPath(args[data + 1]);
 
         // One cat at a time. (After an elevation relaunch the old instance may still be exiting.)
         for (int attempt = 0; ; attempt++)

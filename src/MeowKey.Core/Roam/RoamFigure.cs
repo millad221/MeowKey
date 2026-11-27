@@ -62,7 +62,7 @@ public static class RoamFigure
     {
         float bw = Math.Clamp(bodyWidth, 0.7f, 1.4f);
         float mv = p.Move, run = p.Run, ph = p.GaitPhase;
-        float lie = p.Lie, cr = p.Crouch, sq = p.Squash, air = p.Air, fall = p.Falling;
+        float lie = p.Lie, cr = p.Crouch + 0.35f * p.Dip, sq = p.Squash, air = p.Air, fall = p.Falling, dip = p.Dip;
         const float tau = MathF.Tau;
 
         // A walk dips twice per cycle; a run rises and falls once, with a stretch.
@@ -71,7 +71,8 @@ public static class RoamFigure
         float cy = -60f + bob + 15f * cr + 31f * lie + 10f * sq;
         float stretch = run * mv * 0.07f * MathF.Sin(tau * ph) + 0.1f * air * (1f - fall);
         var scale = new Vector2(bw * (1f + stretch + 0.06f * lie + 0.06f * sq), 1f - 0.1f * lie - 0.1f * sq);
-        float angle = -(0.6f * p.Pitch + run * mv * 0.06f * MathF.Cos(tau * ph)) + 0.06f * cr;
+        // Eating or drinking: the front end goes down to the bowl.
+        float angle = -(0.6f * p.Pitch + run * mv * 0.06f * MathF.Cos(tau * ph)) + 0.06f * cr + 0.16f * dip;
         var torso = new Vector2(0f, cy);
         var rot = Matrix3x2.CreateRotation(angle);
         Vector2 At(float lx, float ly) => torso + Vector2.Transform(new Vector2(lx * scale.X, ly * scale.Y), rot);
@@ -81,8 +82,8 @@ public static class RoamFigure
             Torso = torso,
             TorsoScale = scale,
             TorsoAngle = angle,
-            Neck = At(38f, -14f) + new Vector2(8f, 12f) * lie,
-            HeadTilt = -0.4f * angle + 0.16f * lie - 0.05f * cr,
+            Neck = At(38f, -14f) + new Vector2(8f, 12f) * lie + new Vector2(14f, 24f + 2.5f * MathF.Sin(p.Chew * 9f)) * dip,
+            HeadTilt = -0.4f * angle + 0.16f * lie - 0.05f * cr + 0.3f * dip,
             TailBase = At(-46f, -9f),
         };
 
@@ -149,8 +150,11 @@ public static class RoamFigure
     public static (float lift, float curl) Tail(in RoamPose p)
     {
         float side = 1f - p.Front;
-        float lift = side * (-0.75f * p.Move * (1f - p.Run) + 0.15f * p.Run * p.Move + 0.5f * p.Air) + 1.25f * p.Lie;
-        float curl = side * (0.12f * p.Run * p.Move) + 0.04f * p.Lie;
+        // Held up at a slant behind the back (not straight up, where it would vanish against the body),
+        // swaying a little with every step.
+        float sway = 0.14f * p.Move * MathF.Sin(MathF.Tau * p.GaitPhase);
+        float lift = side * (0.1f - 0.5f * p.Move * (1f - p.Run) + 0.2f * p.Run * p.Move + 0.5f * p.Air + sway) + 1.15f * p.Lie;
+        float curl = side * (0.1f * p.Move + 0.06f * p.Run * p.Move) + 0.04f * p.Lie;
         return (lift, curl);
     }
 

@@ -6,6 +6,9 @@ namespace MeowKey.Core.Roam;
 
 public enum RoamState : byte { Sit, Walk, Crouch, Air, Land, Lie, Held }
 
+/// <summary>Something the cat does in place.</summary>
+public enum RoamAct : byte { None, Eat, Drink, Litter }
+
 /// <summary>What the roaming cat perceives this frame (screen pixels).</summary>
 public struct RoamSenses
 {
@@ -13,9 +16,19 @@ public struct RoamSenses
     public bool CursorMoved;
     public bool Asleep;
     public bool Sleepy;
+    /// <summary>Busy with something in place (grooming): stays seated.</summary>
+    public bool Busy;
     public bool Petted;
     /// <summary>Chasing the pointer is allowed.</summary>
     public bool Follow;
+    /// <summary>Somewhere the cat has to go (a bowl, the litter box, back to its desk). Overrides everything but sleep.</summary>
+    public Vector2? Goal;
+    /// <summary>How close to <see cref="Goal"/> counts as there (design units).</summary>
+    public float GoalNear;
+    /// <summary>Doing something on the spot; the cat holds still.</summary>
+    public RoamAct Act;
+    /// <summary>Screen x to face while acting.</summary>
+    public float FaceX;
 }
 
 /// <summary>Blends the renderer needs to draw the roaming cat. All smoothed by springs.</summary>
@@ -44,6 +57,12 @@ public struct RoamPose
     public float Squash;
     /// <summary>Dangling while carried.</summary>
     public float Held;
+    /// <summary>Head down to a bowl (eating or drinking).</summary>
+    public float Dip;
+    /// <summary>Running clock for chewing and lapping.</summary>
+    public float Chew;
+    /// <summary>Sitting in the litter box.</summary>
+    public float Litter;
 }
 
 /// <summary>
@@ -78,6 +97,9 @@ public sealed class RoamRig
     private Spring _front = new(1f, 3.4f), _face = new(1f, 4f), _run = new(0f, 2.5f), _move = new(0f, 5f);
     private Spring _crouch = new(0f, 8f), _lie = new(0f, 0.8f), _pitch = new(0f, 4f, 0.8f), _air = new(0f, 5f);
     private Spring _falling = new(0f, 4f), _squash = new(0f, 5f, 0.3f), _held = new(0f, 4f);
+    private Spring _dip = new(0f, 3f), _litter = new(0f, 3f);
+    private RoamAct _act;
+    private float _chew;
 
     private readonly record struct Hop(Ledge To, float TakeoffX, float LandX);
 
@@ -93,7 +115,12 @@ public sealed class RoamRig
     /// <summary>The ledge under the paws while grounded.</summary>
     public Ledge? Ground => IsGrounded ? _on : null;
 
+    /// <summary>Standing still within <paramref name="near"/> design units of a spot on the ground.</summary>
+    public bool IsAt(Vector2 spot, float near) =>
+        IsGrounded && State == RoamState.Sit && MathF.Abs(_p.X - spot.X) <= near * _unit && MathF.Abs(_p.Y - spot.Y) <= 4f;
+
     public bool NeedsFullRate =>
+        _act != RoamAct.None ||
         State is RoamState.Walk or RoamState.Crouch or RoamState.Air or RoamState.Land or RoamState.Held
         || !_front.IsSettled(0.01f) || !_face.IsSettled(0.01f) || !_move.IsSettled(0.01f) || !_crouch.IsSettled(0.01f)
         || !_air.IsSettled(0.01f) || !_squash.IsSettled(0.01f) || !_held.IsSettled(0.01f) || !_pitch.IsSettled(0.01f);
@@ -178,6 +205,8 @@ public sealed class RoamRig
         if (unit > 0f) _unit = unit;
         _stateTime += dt;
         _interest = s.CursorMoved ? 2.5f : _interest - dt;
+        _act = IsGrounded && State == RoamState.Sit ? s.Act : RoamAct.None;
+        _chew += dt;
         _giveUp -= dt;
         _replan -= dt;
 
@@ -211,13 +240,28 @@ public sealed class RoamRig
 
     private void Think(float dt, in RoamSenses s)
     {
+        if (s.Act != RoamAct.None && State == RoamState.Sit)
+        {
+            _facing = s.FaceX >= _p.X ? 1f : -1f;
+            return;
+        }
+        if (s.Goal is { } goal && !s.Asleep)
+        {
+            _chasing = true;
+            if (_replan <= 0f)
+            {
+                _replan = 0.25f;
+                Approach(goal, MathF.Max(4f, s.GoalNear), toward: false);
+            }
+            return;
+        }
         if (s.Asleep)
         {
             Stop();
             Enter(RoamState.Lie);
             return;
         }
-        if (s.Petted || s.Sleepy)
+        if (s.Petted || s.Sleepy || s.Busy && State == RoamState.Sit)
         {
             if (State == RoamState.Walk) { Stop(); Enter(RoamState.Sit); }
             return;
@@ -246,24 +290,30 @@ public sealed class RoamRig
         }
     }
 
-    private void Chase(Vector2 cursor)
+    private void Chase(Vector2 cursor) => Approach(cursor, ChaseNear, toward: true);
+
+    /// <param name="near">Close enough (design units).</param>
+    /// <param name="toward">Stop short of the target, as when coming up to the pointer.</param>
+    private void Approach(Vector2 target, float near, bool toward)
     {
         var cur = _on!.Value;
-        int k = LedgeUnder(cursor);
+        int k = LedgeUnder(target - new Vector2(0f, 2f));
         var to = k >= 0 ? _ledges[k] : cur;
         if (Same(to, cur))
         {
             _jump = null;
-            float dx = cursor.X - _p.X;
-            if (MathF.Abs(dx) < ChaseNear * _unit)
+            float dx = target.X - _p.X;
+            if (MathF.Abs(dx) < near * _unit)
             {
-                if (State == RoamState.Walk && _goalX is { } g && MathF.Abs(g - _p.X) > ChaseNear * _unit) _goalX = null;
+                if (State == RoamState.Walk && _goalX is { } g && MathF.Abs(g - _p.X) > near * _unit) _goalX = null;
                 if (_goalX is null && State == RoamState.Walk) Enter(RoamState.Sit);
                 return;
             }
-            GoTo(Inside(cursor.X - MathF.Sign(dx) * ChaseNear * 0.5f * _unit, cur));
+            float x = toward ? target.X - MathF.Sign(dx) * near * 0.5f * _unit : target.X;
+            GoTo(Inside(x, cur));
             return;
         }
+        var cursor = target;
         if (!PlanTo(to, cursor.X))
         {
             // Out of reach: come as close as possible underneath and wait there.
@@ -543,7 +593,10 @@ public sealed class RoamRig
 
     private void Animate(float dt)
     {
-        bool front = State is RoamState.Sit or RoamState.Held;
+        bool eating = _act is RoamAct.Eat or RoamAct.Drink;
+        bool front = (State is RoamState.Sit or RoamState.Held) && !eating;
+        _dip.Target = eating ? 1f : 0f;
+        _litter.Target = _act == RoamAct.Litter ? 1f : 0f;
         _front.Target = front ? 1f : 0f;
         _face.Target = _facing;
         _move.Target = State == RoamState.Walk ? Math.Clamp(_speed / WalkSpeed, 0f, 1f) : 0f;
@@ -560,6 +613,7 @@ public sealed class RoamRig
 
         _front.Step(dt); _face.Step(dt); _move.Step(dt); _run.Step(dt); _crouch.Step(dt); _lie.Step(dt);
         _air.Step(dt); _falling.Step(dt); _pitch.Step(dt); _held.Step(dt); _squash.Step(dt);
+        _dip.Step(dt); _litter.Step(dt);
 
         Pose = new RoamPose
         {
@@ -576,6 +630,9 @@ public sealed class RoamRig
             Falling = Math.Clamp(_falling.Value, 0f, 1f),
             Squash = Math.Clamp(_squash.Value, -0.6f, 1f),
             Held = Math.Clamp(_held.Value, 0f, 1f),
+            Dip = Math.Clamp(_dip.Value, 0f, 1f),
+            Chew = _chew,
+            Litter = Math.Clamp(_litter.Value, 0f, 1f),
         };
     }
 

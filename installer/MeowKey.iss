@@ -2,7 +2,7 @@
 ; Build with:  ./build.ps1 -Installer
 
 #define AppName "MeowKey"
-#define AppVersion "1.0.1"
+#define AppVersion "1.1.0"
 #define AppExe "MeowKey.exe"
 
 [Setup]
@@ -65,6 +65,8 @@ Root: HKCU; Subkey: "Software\MeowKey"; ValueType: string; ValueName: "Language"
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
+; An in-app update installs silently, then starts the cat again.
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "KillMeowKey"

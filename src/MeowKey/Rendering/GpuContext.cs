@@ -164,6 +164,41 @@ internal sealed class GpuContext : IDisposable
         DeviceRecreated?.Invoke();
     }
 
+    /// <summary>
+    /// Draws into a temporary bitmap and returns its premultiplied BGRA pixels (for windows that
+    /// show a still picture without a swap chain). Call outside BeginDraw/EndDraw.
+    /// </summary>
+    public byte[] RenderToPixels(int width, int height, Action<ID2D1DeviceContext> draw, out int stride)
+    {
+        var size = new Vortice.Mathematics.SizeI(Math.Max(1, width), Math.Max(1, height));
+        var format = new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied);
+        using var target = Ctx.CreateBitmap(size, IntPtr.Zero, 0, new BitmapProperties1(format, 96, 96, BitmapOptions.Target));
+        var previous = Ctx.Target;
+        Ctx.Target = target;
+        Ctx.BeginDraw();
+        Ctx.Transform = System.Numerics.Matrix3x2.Identity;
+        Ctx.Clear(new Vortice.Mathematics.Color4(0, 0, 0, 0));
+        draw(Ctx);
+        Ctx.EndDraw();
+        Ctx.Target = previous;
+        previous?.Dispose();
+
+        using var cpu = Ctx.CreateBitmap(size, IntPtr.Zero, 0, new BitmapProperties1(format, 96, 96, BitmapOptions.CpuRead | BitmapOptions.CannotDraw));
+        cpu.CopyFromBitmap(target);
+        var map = cpu.Map(MapOptions.Read);
+        try
+        {
+            stride = (int)map.Pitch;
+            var bytes = new byte[stride * size.Height];
+            System.Runtime.InteropServices.Marshal.Copy(map.Bits, bytes, 0, bytes.Length);
+            return bytes;
+        }
+        finally
+        {
+            cpu.Unmap();
+        }
+    }
+
     /// <summary>Offscreen only: reads back the rendered BGRA (premultiplied) pixels.</summary>
     public byte[] ReadPixels(out int stride)
     {

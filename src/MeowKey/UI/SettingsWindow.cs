@@ -66,6 +66,16 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
     private string _saveName = "";
     private double _savedFlash = -10, _photoFlash = -10;
     private string _photoNote = "";
+    // The pet photo being turned into a cat: the user boxes the face and clicks an eye.
+    private byte[]? _photoPx;
+    private int _photoW, _photoH;
+    private ID2D1Bitmap1? _photoBmp;
+    private CatAppearance _photoBasis = CatAppearance.Default;
+    private RectF? _faceBox;
+    private Vector2? _eyePick, _dragFrom;
+    private bool _dragMoved;
+    private int _photoMarks;
+    private ID2D1SolidColorBrush? _photoMarkerBrush;
     private float _scroll;
 
     private readonly Dictionary<string, ID2D1Bitmap1> _thumbs = new();
@@ -145,6 +155,13 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
     }
 
     /// <summary>Settings changed elsewhere (tray menu): redraw, and reload the cat if it changed.</summary>
+    public void ShowTab(string tab)
+    {
+        _tab = tab;
+        _scroll = 0;
+        _dirty = true;
+    }
+
     public void Refresh()
     {
         if (_hwnd == 0) return;
@@ -171,6 +188,10 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
 
     public void Dispose()
     {
+        _photoBmp?.Dispose();
+        _photoBmp = null;
+        _photoMarkerBrush?.Dispose();
+        _photoMarkerBrush = null;
         foreach (var b in _thumbs.Values) b.Dispose();
         _thumbs.Clear();
         _scene?.Dispose(); _scene = null;
@@ -309,6 +330,7 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
             case "desk": DrawDeskTab(ui); break;
             case "display": DrawDisplayTab(ui); break;
             case "behavior": DrawBehaviorTab(ui); break;
+            case "care": DrawCareTab(ui); break;
             case "shortcuts": DrawShortcutsTab(ui); break;
             case "stats": DrawStatsTab(ui); break;
             default: DrawGeneralTab(ui); break;
@@ -329,7 +351,7 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
     {
         ui.Fill(ui.R(12, 12, 180, H - 24), Ui.Panel, 16);
         ui.Label(ui.R(28, 22, 150, 40), Strings.T("app"), 20, Ui.Accent, bold: true);
-        string[] tabs = ["cat", "desk", "display", "behavior", "shortcuts", "stats", "general"];
+        string[] tabs = ["cat", "desk", "care", "display", "behavior", "shortcuts", "stats", "general"];
         for (int i = 0; i < tabs.Length; i++)
         {
             if (ui.Button("tab." + tabs[i], ui.R(24, 74 + i * 48, 156, 40), Strings.T(tabs[i]), _tab == tabs[i]))
@@ -338,7 +360,7 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
                 _scroll = 0;
             }
         }
-        ui.Label(ui.R(24, H - 52, 156, 28), "v1.0.1", 11, Ui.Muted, align: Vortice.DirectWrite.TextAlignment.Center);
+        ui.Label(ui.R(24, H - 52, 156, 28), $"v{Updater.Current}", 11, Ui.Muted, align: Vortice.DirectWrite.TextAlignment.Center);
     }
 
     private void Title(Ui ui, string key) => ui.Label(ui.R(ContentX, 16, ContentW, 40), Strings.T(key), 20, Ui.Text, bold: true);
@@ -408,6 +430,7 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
             case "colors": DrawColors(ui, x0, y0, w0); break;
             case "shape": DrawShape(ui, x0, y0, w0); break;
             case "accessories": DrawAccessories(ui, x0, y0, w0); break;
+            case "photo": DrawPhoto(ui, x0, y0, w0); break;
             default: DrawMyCats(ui, x0, y0, w0); break;
         }
         ui.Offset = Vector2.Zero;
@@ -420,21 +443,107 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         var path = PhotoPicker.Pick(_hwnd, Strings.T("fromPhoto"), Strings.T("pictures"));
         if (path is null) return;
         _photoFlash = now;
-        if (!PhotoPicker.TryLoad(path, 320, out var px, out int w, out int h))
+        if (!PhotoPicker.TryLoad(path, 480, out var px, out int w, out int h))
         {
             _photoNote = "photoFail";
             return;
         }
-        var result = PetPhoto.Analyze(px, w, h, w * 4, _edit);
+        _photoPx = px;
+        _photoW = w;
+        _photoH = h;
+        _photoBmp?.Dispose();
+        unsafe
+        {
+            fixed (byte* p = px)
+                _photoBmp = _gpu!.Ctx.CreateBitmap(new SizeI(w, h), (nint)p, (uint)(w * 4),
+                    new BitmapProperties1(new PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.None));
+        }
+        _photoBasis = _edit with { PhotoMarks = null };
+        // A first guess: cats are usually photographed face up, in the middle.
+        _faceBox = new RectF(0.3f, 0.12f, 0.4f, 0.4f);
+        _eyePick = null;
         string name = Path.GetFileNameWithoutExtension(path).Trim();
         if (name.Length > 24) name = name[..24];
         if (name.Length == 0) name = Strings.T("myCat");
-        Edit(result.Look);
+        _catTab = "photo";
+        _scroll = 0;
+        Reanalyze();
         _editName = name;
         _saveName = name;
+    }
+
+    private void Reanalyze()
+    {
+        if (_photoPx is null) return;
+        var result = PetPhoto.Analyze(_photoPx, _photoW, _photoH, _photoW * 4, _photoBasis, _faceBox, _eyePick);
+        _photoMarks = result.Look.PhotoMarks?.Count ?? 0;
         _photoNote = result.EyesFound ? "photoDone" : "photoNoEyes";
-        _catTab = "colors";
-        _scroll = 0;
+        Edit(result.Look);
+    }
+
+    /// <summary>The photo with the face box: drag to box the face, click an eye to take its colour.</summary>
+    private void DrawPhoto(Ui ui, float x0, float y0, float w0)
+    {
+        if (_photoBmp is null || _photoPx is null)
+        {
+            _catTab = "colors";
+            return;
+        }
+        float k = MathF.Min(330f / _photoW, 270f / _photoH);
+        float iw = _photoW * k, ih = _photoH * k;
+        var img = ui.R(x0, y0, iw, ih);
+        _gpu!.Ctx.DrawBitmap(_photoBmp, new Rect(img.X, img.Y, img.W, img.H), 1f, BitmapInterpolationMode.Linear, null);
+
+        Vector2 Norm(Vector2 m) => new(Math.Clamp((m.X - img.X) / img.W, 0f, 1f), Math.Clamp((m.Y - img.Y) / img.H, 0f, 1f));
+        if (ui.Pressed && img.Contains(ui.Mouse))
+        {
+            _dragFrom = Norm(ui.Mouse);
+            _dragMoved = false;
+        }
+        if (_dragFrom is { } from)
+        {
+            var to = Norm(ui.Mouse);
+            if (Vector2.Distance(from, to) > 0.03f) _dragMoved = true;
+            if (_dragMoved && ui.Down)
+                _faceBox = new RectF(MathF.Min(from.X, to.X), MathF.Min(from.Y, to.Y), MathF.Abs(to.X - from.X), MathF.Abs(to.Y - from.Y));
+            if (ui.Released || !ui.Down)
+            {
+                if (!_dragMoved) _eyePick = from;
+                _dragFrom = null;
+                Reanalyze();
+            }
+        }
+
+        // Dim everything outside the face box.
+        if (_faceBox is { } f)
+        {
+            var b = new RectF(img.X + f.X * img.W, img.Y + f.Y * img.H, f.W * img.W, f.H * img.H);
+            var shade = new RgbaColor(0, 0, 0);
+            ui.Fill(new RectF(img.X, img.Y, img.W, b.Y - img.Y), shade, 0, 0.45f);
+            ui.Fill(new RectF(img.X, b.Bottom, img.W, img.Bottom - b.Bottom), shade, 0, 0.45f);
+            ui.Fill(new RectF(img.X, b.Y, b.X - img.X, b.H), shade, 0, 0.45f);
+            ui.Fill(new RectF(b.Right, b.Y, img.Right - b.Right, b.H), shade, 0, 0.45f);
+            ui.Stroke(b, Ui.Accent, 6, 2.2f);
+        }
+        if (_eyePick is { } e)
+        {
+            var c = new Vector2(img.X + e.X * img.W, img.Y + e.Y * img.H);
+            _gpu.Ctx.DrawEllipse(new Ellipse(c, 7, 7), _photoMarkerBrush ??= _gpu.Ctx.CreateSolidColorBrush(new Color4(1, 1, 1, 1)), 2.4f);
+        }
+
+        float tx = x0 + 350, tw = w0 - 350;
+        ui.Label(ui.R(tx, y0, tw, 44), Strings.T("photoStep1"), 13, Ui.Text);
+        ui.Label(ui.R(tx, y0 + 50, tw, 44), Strings.T("photoStep2"), 13, Ui.Text);
+        ui.Label(ui.R(tx, y0 + 104, tw, 26), string.Format(Strings.T("photoMarks"), _photoMarks), 12, Ui.Accent, bold: true);
+        if (ui.Button("photoDone", ui.R(tx, y0 + 150, 140, 38), Strings.T("photoOk"), primary: true))
+        {
+            _catTab = "colors";
+            _photoPx = null;
+            _photoBmp?.Dispose();
+            _photoBmp = null;
+        }
+        if (ui.Button("photoAgain", ui.R(tx + 150, y0 + 150, 150, 38), Strings.T("photoAnother"))) FromPhoto(_clock.Elapsed.TotalSeconds);
+        _dirty = true;
     }
 
     private void Edit(CatAppearance next)
@@ -784,6 +893,60 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         if (ui.Toggle("roamFollow", ContentX, y, w, Strings.T("roamFollow"), ref follow)) { s.RoamFollow = follow; Changed(); }
     }
 
+    private void DrawCareTab(Ui ui)
+    {
+        Title(ui, "care");
+        var s = _app.Settings;
+        float y = 66, w = 600;
+        bool needs = s.Needs;
+        if (ui.Toggle("needs", ContentX, y, w, Strings.T("needsOn"), ref needs)) { s.Needs = needs; Changed(); }
+        y += 42;
+        float pace = s.NeedsPace;
+        if (ui.Slider("pace", ContentX, y, w, Strings.T("needsPace"), ref pace, 0.25f, 8f, $"×{pace:0.##}"))
+        { s.NeedsPace = MathF.Round(pace * 4) / 4; Changed(); }
+        y += 50;
+
+        // How the cat is doing.
+        string[] needKeys = ["need.food", "need.water", "need.litter", "need.love"];
+        for (int i = 0; i < 4; i++)
+        {
+            float v = _app.Needs[(Core.Care.Need)i];
+            float x = ContentX + i % 2 * 316;
+            float ry = y + i / 2 * 36;
+            ui.Label(ui.R(x, ry, 110, 28), Strings.T(needKeys[i]), 13);
+            var bar = ui.R(x + 112, ry + 11, 180, 8);
+            ui.Fill(bar, Ui.Border, 4);
+            var full = Ui.Accent.Mix(new Core.Cat.RgbaColor(0.91f, 0.31f, 0.36f), Math.Clamp((v - 0.4f) / 0.5f, 0f, 1f));
+            ui.Fill(Strings.Rtl ? new RectF(bar.Right - bar.W * v, bar.Y, bar.W * v, bar.H) : new RectF(bar.X, bar.Y, bar.W * v, bar.H), full, 4);
+        }
+        y += 86;
+
+        // The bowls and the litter box.
+        string[] kinds = ["item.food", "item.water", "item.litter"];
+        for (int i = 0; i < 3; i++)
+        {
+            var kind = (Core.Care.ItemKind)i;
+            var item = _app.Items.FirstOrDefault(it => it.Item.Kind == kind)?.Item;
+            var row = ui.R(ContentX, y, w + 60, 46);
+            ui.Fill(row, Ui.Panel, 12);
+            ui.Label(ui.R(ContentX + 14, y + 7, 200, 32), Strings.T(kinds[i]), 13, Ui.Text, bold: true);
+            if (item is null)
+            {
+                if (ui.Button("place." + i, ui.R(ContentX + 400, y + 6, 250, 34), Strings.T("placeItem"), primary: true)) { _app.PlaceItem(kind); _dirty = true; }
+            }
+            else
+            {
+                ui.Label(ui.R(ContentX + 216, y + 7, 170, 32), $"{item.Level * 100:0}%", 12, Ui.Muted);
+                if (ui.Button("refill." + i, ui.R(ContentX + 400, y + 6, 124, 34), Strings.T(kind == Core.Care.ItemKind.Litter ? "cleanLitter" : "refill")))
+                { _app.RefillItem(kind); _dirty = true; }
+                if (ui.Button("remove." + i, ui.R(ContentX + 530, y + 6, 120, 34), Strings.T("removeItem"))) { _app.RemoveItem(kind); _dirty = true; }
+            }
+            y += 54;
+        }
+        ui.Label(ui.R(ContentX, y + 4, w + 60, 80), Strings.T("careHint"), 12, Ui.Muted);
+        _dirty = true; // live bars
+    }
+
     private void DrawShortcutsTab(Ui ui)
     {
         Title(ui, "shortcuts");
@@ -856,8 +1019,43 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         }
         else if (admin) ui.Label(ui.R(ContentX, 180 + gy, 470, 40), "✓ " + Strings.T("admin"), 13, Ui.Accent, bold: true);
         ui.Label(ui.R(ContentX, 236 + gy, ContentW, 60), Strings.T("adminHint"), 12, Ui.Muted);
-        ui.Label(ui.R(ContentX, 300 + gy, ContentW, 30), Strings.T("dataFolder"), 12, Ui.Muted, bold: true);
-        ui.Label(ui.R(ContentX, 326 + gy, ContentW, 30), SettingsStore.DefaultDirectory, 12, Ui.Text);
-        ui.Label(ui.R(ContentX, 380 + gy, ContentW, 60), Strings.T("about"), 12, Ui.Muted);
+        DrawUpdates(ui, 292 + gy);
+        ui.Label(ui.R(ContentX, 450 + gy, ContentW, 30), Strings.T("dataFolder"), 12, Ui.Muted, bold: true);
+        ui.Label(ui.R(ContentX, 476 + gy, ContentW, 30), SettingsStore.DefaultDirectory, 12, Ui.Text);
+        ui.Label(ui.R(ContentX, 520 + gy, ContentW, 60), Strings.T("about"), 12, Ui.Muted);
+    }
+
+    private void DrawUpdates(Ui ui, float y)
+    {
+        var s = _app.Settings;
+        var up = _app.Updater;
+        ui.Label(ui.R(ContentX, y, 300, 30), Strings.T("updates"), 14, Ui.Text, bold: true);
+        ui.Label(ui.R(ContentX + 300, y, ContentW - 300, 30), string.Format(Strings.T("versionNow"), Updater.Current), 12, Ui.Muted,
+                 align: Vortice.DirectWrite.TextAlignment.Trailing);
+        bool auto = s.CheckUpdates;
+        if (ui.Toggle("autoUpdate", ContentX, y + 34, 470, Strings.T("checkUpdates"), ref auto)) { s.CheckUpdates = auto; Changed(); }
+
+        var state = up.State;
+        if (state == UpdateState.Available)
+        {
+            if (ui.Button("installUpdate", ui.R(ContentX, y + 80, 200, 40), Strings.T("updateNow"), primary: true)) up.Download();
+        }
+        else if (ui.Button("checkNow", ui.R(ContentX, y + 80, 200, 40), Strings.T("checkNow")) && !up.Busy)
+        {
+            s.LastUpdateCheck = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            _app.SaveSettings();
+            up.Check();
+        }
+        string status = state switch
+        {
+            UpdateState.Checking => Strings.T("checking"),
+            UpdateState.UpToDate => "✓ " + Strings.T("upToDate"),
+            UpdateState.Available => string.Format(Strings.T("updateAvailable"), up.Latest),
+            UpdateState.Downloading or UpdateState.Ready => Strings.T("downloading"),
+            UpdateState.Failed => Strings.T("updateFailed"),
+            _ => "",
+        };
+        ui.Label(ui.R(ContentX + 216, y + 80, ContentW - 216, 40), status, 12, state == UpdateState.Failed ? Ui.Muted : Ui.Accent, bold: true);
+        if (up.Busy) _dirty = true;
     }
 }

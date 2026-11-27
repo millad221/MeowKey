@@ -46,7 +46,7 @@ internal sealed class SceneRenderer : IDisposable
             float lift = left ? d.LeftLift : d.RightLift, press = left ? d.LeftPress : d.RightPress;
             float extension = Vector2.Distance(shoulder, paw) / 85f;
             float bend = Math.Clamp((1.1f - extension) * 3f + 2f * lift, 0.3f, 3f) * (left ? 1f : -1f);
-            Cat.DrawArm(shoulder, paw, lift, press, bend, world);
+            Cat.DrawArm(shoulder, paw, lift, press, bend, world, InFront(h));
         }
         var first = mouseIsLeft ? Hand.Right : Hand.Left;
         var second = mouseIsLeft ? Hand.Left : Hand.Right;

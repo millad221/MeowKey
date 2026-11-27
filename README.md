@@ -24,8 +24,16 @@ follows your pointer, and when you step away it yawns, grooms itself and falls a
   Pick it up and throw it, and it lands on its feet.
 - **Every kind of cat** – 12 breeds, 15 coat patterns, 14 accessories, a colour picker for every
   part, a random-cat button, and your own cats saved by name.
-- **Your own pet** – choose *From a photo* in Settings → Cat and MeowKey reads your cat's fur
-  colours, white markings and coat pattern from the picture and draws it in its own cartoon style.
+- **Your own pet** – choose *From a photo* in Settings → Cat, draw a box around your cat's face and
+  click one of its eyes. MeowKey copies the fur colours, the eye colour and the cat's own markings
+  (stripes, mask, blaze, white muzzle and chest, patches) onto the character, in its cartoon style.
+- **Food, water and a litter box** – put bowls and a litter box anywhere on the screen
+  (Settings → Care). The cat gets hungry, thirsty and needs the box now and then; it gets up,
+  even from its desk, walks over, eats, drinks or goes, and comes back. An empty bowl or a dirty
+  box makes it ask with a little thought bubble, and it also asks to be petted. Click a bowl to
+  refill it.
+- **Updates inside the app** – MeowKey tells you when a new version is out and installs it with
+  one click; your settings and cats are kept.
 - **Stays out of the way** – click-through on empty areas, a lock mode where all clicks pass
   through, adjustable size and opacity, always-on-top, green-screen mode for streaming.
 - **Privacy mode** – shows only which hand typed, never the real key.
@@ -60,10 +68,12 @@ Shortcuts can be changed in Settings → Shortcuts.
 ## Privacy
 
 MeowKey reads keyboard and mouse input only to animate the cat. Key contents stay in memory for
-the current frame and are never logged, saved or sent anywhere. The app makes no network
-connections. Settings, stats (numbers only) and saved cats live in `%AppData%\MeowKey`.
-A pet photo is read on your computer only to pick colours; the photo itself is not copied or kept.
-While roaming, only the positions of windows are read, never their contents.
+the current frame and are never logged, saved or sent anywhere. Nothing about you or your
+typing is ever sent anywhere. Settings, stats (numbers only) and saved cats live in `%AppData%\MeowKey`.
+A pet photo is read on your computer only to pick colours and markings; the photo itself is not
+copied or kept. While roaming, only the positions of windows are read, never their contents.
+The only network connection is to GitHub, to look for a new version (once a day, can be turned
+off in Settings → General) and to download it when you choose to install it.
 
 ## Build from source
 

@@ -1,5 +1,6 @@
 using System.Numerics;
 using MeowKey.Core.Cat;
+using MeowKey.Core.Desk;
 using MeowKey.Core.Numerics;
 
 namespace MeowKey.Core.Imaging;
@@ -20,7 +21,12 @@ public static class PetPhoto
 
     /// <param name="bgra">32-bit BGRA pixels, rows <paramref name="stride"/> bytes apart.</param>
     /// <param name="basis">Body shape and accessories to keep (only coat and colours change).</param>
-    public static Result Analyze(ReadOnlySpan<byte> bgra, int width, int height, int stride, CatAppearance basis)
+    public static Result Analyze(ReadOnlySpan<byte> bgra, int width, int height, int stride, CatAppearance basis) =>
+        Analyze(bgra, width, height, stride, basis, null, null);
+
+    /// <param name="face">Box around the cat's face (0..1 of the picture), from the top of the head to the chin.</param>
+    /// <param name="eye">A point on one eye (0..1 of the picture), for the exact eye colour.</param>
+    public static Result Analyze(ReadOnlySpan<byte> bgra, int width, int height, int stride, CatAppearance basis, RectF? face, Vector2? eye)
     {
         if (width < 8 || height < 8) return new Result(basis, Array.Empty<Swatch>(), false);
 
@@ -79,8 +85,36 @@ public static class PetPhoto
         if (eyes is { } e) look = look with { Iris = e, IrisRight = null };
         look = look with { PatternSeed = (int)(Rng.Hash((uint)(groups.Count * 7919 + (int)(groups[0].center.X * 101))) % 100000) };
 
+        bool eyesFound = eyes.HasValue;
+        if (face is { W: > 0.02f, H: > 0.02f } f)
+        {
+            var img = new Img(bgra.ToArray(), width, height, stride);
+            var furTone = ToLab(look.Fur);
+            var marks = new List<PhotoMark>();
+            if (eye is { } ep && img.EyeColor(ep, f.W) is { } iris)
+            {
+                look = look with { Iris = iris, IrisRight = null };
+                eyesFound = true;
+            }
+            var e1 = eye is { } pe ? new Vector2(Math.Clamp((pe.X - f.X) / f.W, 0.1f, 0.9f), Math.Clamp((pe.Y - f.Y) / f.H, 0.15f, 0.8f)) : new Vector2(0.3f, 0.45f);
+            var e2 = new Vector2(1f - e1.X, e1.Y);
+            bool FaceCell(float u, float v)
+            {
+                float du = (u - 0.5f) / 0.5f, dv = (v - 0.5f) / 0.5f;
+                if (du * du + dv * dv > 1.02f) return false;
+                // The cartoon draws its own eyes, nose and mouth here.
+                if (Vector2.Distance(new(u, v), e1) < 0.1f || Vector2.Distance(new(u, v), e2) < 0.1f) return false;
+                return Vector2.Distance(new(u, v), new(0.5f, 0.68f)) >= 0.08f && Vector2.Distance(new(u, v), new(0.5f, 0.8f)) >= 0.06f;
+            }
+            marks.AddRange(Regions(img, f, MarkPart.Head, furTone, bg, FaceCell, (u, v) => new Vector2((u * 2f - 1f) * 1.04f, -1.1f + v * 2.08f)));
+            var body = Clip(new RectF(f.X - 0.3f * f.W, f.Y + f.H, f.W * 1.6f, f.H * 1.5f));
+            if (body is { } b)
+                marks.AddRange(Regions(img, b, MarkPart.Body, furTone, bg, (_, _) => true, (u, v) => new Vector2((u * 2f - 1f) * 1.05f, -1.05f + v * 2.1f)));
+            look = look with { PhotoMarks = marks };
+        }
+
         var swatches = groups.Select(g => new Swatch(FromLab(g.center), g.share)).ToList();
-        return new Result(look, swatches, eyes.HasValue);
+        return new Result(look, swatches, eyesFound);
     }
 
     private static CatAppearance Classify(List<(Vector3 center, float share)> groups, List<int> subject, Vector3[] lab,
@@ -218,6 +252,124 @@ public static class PetPhoto
         mean.Y *= 1.25f;
         mean.Z *= 1.25f;
         return FromLab(mean);
+    }
+
+    // ======================================================================================
+    // Markings traced from the photo
+    // ======================================================================================
+
+    private sealed class Img(byte[] px, int w, int h, int stride)
+    {
+        /// <summary>Lab colour around a point (0..1 of the picture), averaged over a few pixels.</summary>
+        public Vector3 Lab(float u, float v, int r = 1)
+        {
+            int cx = Math.Clamp((int)(u * w), 0, w - 1), cy = Math.Clamp((int)(v * h), 0, h - 1);
+            Vector3 sum = default;
+            int n = 0;
+            for (int y = Math.Max(0, cy - r); y <= Math.Min(h - 1, cy + r); y++)
+                for (int x = Math.Max(0, cx - r); x <= Math.Min(w - 1, cx + r); x++)
+                {
+                    int o = y * stride + x * 4;
+                    sum += ToLab(new RgbaColor(px[o + 2] / 255f, px[o + 1] / 255f, px[o] / 255f));
+                    n++;
+                }
+            return sum / Math.Max(1, n);
+        }
+
+        /// <summary>The iris colour around a clicked point: coloured pixels, not the pupil or the shine.</summary>
+        public RgbaColor? EyeColor(Vector2 at, float faceW)
+        {
+            int rad = Math.Max(2, (int)(faceW * w * 0.035f));
+            int cx = (int)(at.X * w), cy = (int)(at.Y * h);
+            Vector3 sum = default;
+            int n = 0;
+            for (int y = cy - rad; y <= cy + rad; y++)
+                for (int x = cx - rad; x <= cx + rad; x++)
+                {
+                    if (x < 0 || y < 0 || x >= w || y >= h || (x - cx) * (x - cx) + (y - cy) * (y - cy) > rad * rad) continue;
+                    var l = Lab((x + 0.5f) / w, (y + 0.5f) / h, 0);
+                    if (l.X < 22f || l.X > 92f || Chroma(l) < 8f) continue;
+                    sum += l;
+                    n++;
+                }
+            if (n < 3) return null;
+            var m = sum / n;
+            m.X = Math.Clamp(m.X + 6f, 40f, 85f);
+            m.Y *= 1.15f;
+            m.Z *= 1.15f;
+            return FromLab(m);
+        }
+    }
+
+    private static RectF? Clip(RectF r)
+    {
+        float x0 = Math.Clamp(r.X, 0f, 1f), y0 = Math.Clamp(r.Y, 0f, 1f), x1 = Math.Clamp(r.Right, 0f, 1f), y1 = Math.Clamp(r.Bottom, 0f, 1f);
+        return x1 - x0 > 0.05f && y1 - y0 > 0.05f ? new RectF(x0, y0, x1 - x0, y1 - y0) : null;
+    }
+
+    /// <summary>
+    /// Posterizes a region of the photo into a few colours and traces every patch that differs
+    /// from the main fur into smooth outlines, in the part's own -1..1 units.
+    /// </summary>
+    private static List<PhotoMark> Regions(Img img, RectF r, MarkPart part, Vector3 furLab, List<Vector3> background,
+                                           Func<float, float, bool> include, Func<float, float, Vector2> map)
+    {
+        const int G = 48;
+        var cells = new Vector3[G * G];
+        var valid = new bool[G * G];
+        var pts = new List<Vector3>();
+        for (int gy = 0; gy < G; gy++)
+            for (int gx = 0; gx < G; gx++)
+            {
+                float u = (gx + 0.5f) / G, v = (gy + 0.5f) / G;
+                if (!include(u, v)) continue;
+                var c = img.Lab(r.X + u * r.W, r.Y + v * r.H);
+                bool isBg = false;
+                foreach (var b in background) if (Vector3.Distance(c, b) < 12f) { isBg = true; break; }
+                if (isBg) continue;
+                cells[gy * G + gx] = c;
+                valid[gy * G + gx] = true;
+                pts.Add(c);
+            }
+        var result = new List<PhotoMark>();
+        if (pts.Count < G * G / 10) return result;
+
+        var groups = Merge(KMeans(pts, 5, 37), 14f).Where(g => g.share >= 0.03f).ToList();
+        if (groups.Count < 2) return result;
+        int baseIdx = 0;
+        for (int i = 1; i < groups.Count; i++)
+            if (Vector3.Distance(groups[i].center, furLab) < Vector3.Distance(groups[baseIdx].center, furLab)) baseIdx = i;
+
+        var labels = new int[G * G];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            if (!valid[i]) { labels[i] = -1; continue; }
+            int best = 0;
+            float bd = float.MaxValue;
+            for (int k = 0; k < groups.Count; k++)
+            {
+                float d = Vector3.Distance(cells[i], groups[k].center);
+                if (d < bd) { bd = d; best = k; }
+            }
+            labels[i] = best;
+        }
+        Contours.Majority(labels, G, G, 1);
+        int minCells = Math.Max(4, (int)(pts.Count * 0.006f));
+        Contours.RemoveSmall(labels, G, G, minCells, baseIdx);
+
+        for (int k = 0; k < groups.Count; k++)
+        {
+            if (k == baseIdx || Vector3.Distance(groups[k].center, groups[baseIdx].center) < 12f) continue;
+            int count = 0;
+            foreach (int l in labels) if (l == k) count++;
+            if (count < minCells) continue;
+            int kk = k;
+            var loops = Contours.Trace((x, y) => labels[y * G + x] == kk, G, G, 0.7f);
+            if (loops.Count == 0) continue;
+            var mapped = loops.Select(loop => loop.Select(p => map(p.X / G, p.Y / G)).ToArray()).ToArray();
+            result.Add(new PhotoMark(part, Lighten(FromLab(groups[k].center), 0.06f), mapped));
+        }
+        return result;
     }
 
     // ======================================================================================

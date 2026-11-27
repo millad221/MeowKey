@@ -26,13 +26,14 @@ internal sealed partial class CatRenderer
     }
 
     /// <param name="world">Roam units (feet at the origin) → target pixels.</param>
-    public void DrawRoam(in CatPose cat, in RoamPose rp, Matrix3x2 world, Particles? particles)
+    /// <param name="paws">The sitting cat's front paws; null keeps them resting.</param>
+    public void DrawRoam(in CatPose cat, in RoamPose rp, Matrix3x2 world, Particles? particles, RoamPaws? paws = null)
     {
         // Turning between the front and side views squashes the drawing through a narrow sliver.
         if (rp.Front >= 0.5f)
         {
             float sx = MathF.Max(0.1f, 2f * rp.Front - 1f);
-            DrawFrontSit(cat, rp, Matrix3x2.CreateScale(sx, 1f) * world, world, particles);
+            DrawFrontSit(cat, rp, Matrix3x2.CreateScale(sx, 1f) * world, world, particles, paws);
         }
         else
         {
@@ -42,7 +43,7 @@ internal sealed partial class CatRenderer
         }
     }
 
-    private void DrawFrontSit(in CatPose cat, in RoamPose rp, Matrix3x2 w, Matrix3x2 plain, Particles? particles)
+    private void DrawFrontSit(in CatPose cat, in RoamPose rp, Matrix3x2 w, Matrix3x2 plain, Particles? particles, RoamPaws? paws)
     {
         var pose = cat;
         pose.BodyLean *= 0.4f;
@@ -51,17 +52,30 @@ internal sealed partial class CatRenderer
         var catWorld = Matrix3x2.CreateTranslation(-RoamFigure.FrontFeet)
                      * Matrix3x2.CreateScale(1f, 1f + 0.08f * rp.Held, new Vector2(0f, -150f)) * w;
 
-        DrawBack(pose, catWorld);
-        foreach (float sd in stackalloc[] { -1f, 1f })
+        float held = rp.Held;
+        void Arm(float sd, in CatPose pose, bool overFace = false)
         {
+            // sd = +1 is the screen's right, which is the cat's left paw.
+            bool left = sd > 0f;
+            var rest = left ? RoamPaws.RestLeft : RoamPaws.RestRight;
+            var at = paws is null ? rest : left ? paws.Left : paws.Right;
+            float lift = paws is null ? 0f : left ? paws.LeftLift : paws.RightLift;
             var shoulder = BodyPoint(new Vector2(128f + sd * 27f, 140f), pose);
-            var paw = Vector2.Lerp(new Vector2(128f + sd * 17f, 235f), new Vector2(128f + sd * 44f, 206f), rp.Held);
+            var paw = Vector2.Lerp(at, new Vector2(128f + sd * 44f, 206f), held);
             float ext = Vector2.Distance(shoulder, paw) / 85f;
-            float bend = Math.Clamp((1.1f - ext) * 3f, 0.3f, 3f) * sd;
-            DrawArm(shoulder, paw, 0f, 0f, bend, catWorld);
+            float bend = Math.Clamp((1.1f - ext) * 3f + 2f * lift, 0.3f, 3f) * sd;
+            DrawArm(shoulder, paw, lift, 0f, bend, catWorld, overFace);
         }
+        bool leftFront = paws?.LeftInFront == true, rightFront = paws?.RightInFront == true;
+
+        DrawBack(pose, catWorld);
+        if (!rightFront) Arm(-1f, pose);
+        if (!leftFront) Arm(1f, pose);
         DrawNeck(pose, catWorld);
         DrawHead(pose, catWorld);
+        // A paw at work (licked, washing the face, swatting) goes over the face.
+        if (rightFront) Arm(-1f, pose, true);
+        if (leftFront) Arm(1f, pose, true);
         if (particles is not null) DrawParticles(particles, Matrix3x2.CreateTranslation(-RoamFigure.FrontFeet) * plain);
     }
 
@@ -72,7 +86,7 @@ internal sealed partial class CatRenderer
         var f = RoamFigure.Side(rp, _look.BodyWidth);
 
         // The tail chain grows toward +x; mirrored, it trails behind the rump.
-        DrawTail(cat, Matrix3x2.CreateScale(-1f, 1f) * Matrix3x2.CreateTranslation(f.TailBase) * w);
+        DrawTail(cat, Matrix3x2.CreateScale(-1.12f, 1.12f) * Matrix3x2.CreateTranslation(f.TailBase) * w);
 
         DrawSideLeg(f.HindFar, true, w);
         DrawSideLeg(f.FrontFar, true, w);
