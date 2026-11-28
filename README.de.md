@@ -57,4 +57,4 @@ Aus dem Quellcode bauen, eine Sprache hinzufügen, mitwirken: siehe die [englisc
 
 [GNU General Public License v3.0](LICENSE)
 
-Die Miau- und Schnurraufnahmen sind gemeinfrei / CC0; siehe [die Quellenangaben](src/MeowKey.Core/Audio/Sounds/CREDITS.md).
+Das Miau hat der Autor des Projekts aufgenommen, die Schnurraufnahme ist gemeinfrei; siehe [die Quellenangaben](src/MeowKey.Core/Audio/Sounds/CREDITS.md).

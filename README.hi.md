@@ -57,4 +57,4 @@ MeowKey कीबोर्ड और माउस को सिर्फ़ ब�
 
 [GNU General Public License v3.0](LICENSE)
 
-म्याऊँ और घुरघुराहट की रिकॉर्डिंग सार्वजनिक डोमेन / CC0 हैं; देखें [ध्वनि स्रोत](src/MeowKey.Core/Audio/Sounds/CREDITS.md)।
+म्याऊँ की आवाज़ प्रोजेक्ट के लेखक ने रिकॉर्ड की है और घुरघुराहट की रिकॉर्डिंग सार्वजनिक डोमेन है; देखें [ध्वनि स्रोत](src/MeowKey.Core/Audio/Sounds/CREDITS.md)।

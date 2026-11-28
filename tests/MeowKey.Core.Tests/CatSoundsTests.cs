@@ -31,7 +31,7 @@ public class CatSoundsTests
         for (uint i = 0; i < CatSounds.MeowCount; i++)
         {
             var (rate, s) = Parse(CatSounds.Meow(0.8f, i));
-            Assert.InRange(s.Length / (double)rate, 0.4, 1.4);
+            Assert.InRange(s.Length / (double)rate, 0.4, 1.8);
             Assert.True(Rms(s) > 1000);
             Assert.True(s.Max(x => Math.Abs((int)x)) <= 32767 * 0.8 + 1);
         }

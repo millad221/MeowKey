@@ -59,6 +59,6 @@
 
 [GNU General Public License v3.0](LICENSE)
 
-تسجيلات المواء والخرخرة ملكية عامة / CC0؛ راجع [مصادر الأصوات](src/MeowKey.Core/Audio/Sounds/CREDITS.md).
+سجّل صاحب المشروع صوت المواء، وتسجيل الخرخرة ملكية عامة؛ راجع [مصادر الأصوات](src/MeowKey.Core/Audio/Sounds/CREDITS.md).
 
 </div>

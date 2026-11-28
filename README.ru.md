@@ -57,4 +57,4 @@ MeowKey читает клавиатуру и мышь только для ани
 
 [GNU General Public License v3.0](LICENSE)
 
-Записи мяуканья и мурлыканья — общественное достояние / CC0; см. [источники звуков](src/MeowKey.Core/Audio/Sounds/CREDITS.md).
+Мяуканье записал автор проекта, запись мурлыканья — общественное достояние; см. [источники звуков](src/MeowKey.Core/Audio/Sounds/CREDITS.md).

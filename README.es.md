@@ -57,4 +57,4 @@ Cómo compilar desde el código, añadir un idioma y contribuir: consulta el [RE
 
 [GNU General Public License v3.0](LICENSE)
 
-Las grabaciones de maullido y ronroneo son de dominio público / CC0; ver [los créditos de sonido](src/MeowKey.Core/Audio/Sounds/CREDITS.md).
+El maullido lo grabó el autor del proyecto y el ronroneo es de dominio público; ver [los créditos de sonido](src/MeowKey.Core/Audio/Sounds/CREDITS.md).

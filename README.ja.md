@@ -57,4 +57,4 @@ MeowKey がキーボードとマウスを読むのは、ねこを動かすため
 
 [GNU General Public License v3.0](LICENSE)
 
-鳴き声とゴロゴロ音の録音はパブリックドメイン / CC0 です。[音源のクレジット](src/MeowKey.Core/Audio/Sounds/CREDITS.md)をご覧ください。
+鳴き声はプロジェクトの作者が録音したもので、ゴロゴロ音の録音はパブリックドメインです。[音源のクレジット](src/MeowKey.Core/Audio/Sounds/CREDITS.md)をご覧ください。

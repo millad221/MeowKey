@@ -282,12 +282,11 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
             GetCursorPos(out var p);
             ShowMenu(p.X, p.Y);
         }
-        else if (mouseMessage == WM_LBUTTONUP)
+        else if (mouseMessage is WM_LBUTTONUP or 0x0203 /* WM_LBUTTONDBLCLK */)
         {
-            ToggleVisible();
-        }
-        else if (mouseMessage == 0x0203 /* WM_LBUTTONDBLCLK */)
-        {
+            // Clicking the tray icon brings the cat back and opens settings; it never hides the cat
+            // (that's in the menu and on Ctrl+Alt+H), so a click meant for settings can't lose it.
+            if (_s.Hidden) ToggleVisible();
             OpenSettings();
         }
         else if (mouseMessage == Tray.BalloonClicked && _updater.State == UpdateState.Available)

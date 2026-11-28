@@ -4,20 +4,21 @@ using MeowKey.Core.Numerics;
 namespace MeowKey.Core.Audio;
 
 /// <summary>
-/// Cat sounds: real recordings for the meows and the purr (public domain / CC0, see
+/// Cat sounds: real recordings for the meow and the purr (see
 /// Sounds/CREDITS.md), and a synthesized snore. Everything is built as an in-memory WAV.
 /// </summary>
 public static class CatSounds
 {
     private const int Rate = 22050;
+    /// <summary>Pitch variations of the one recorded meow, so it doesn't sound the same every time.</summary>
     public const int MeowCount = 3;
 
-    /// <summary>One of the recorded meows, a little higher or lower each time.</summary>
+    /// <summary>The recorded meow, a little higher or lower each time.</summary>
     public static byte[] Meow(float volume, uint seed)
     {
         var rng = new Rng(seed);
-        var (rate, src) = Recording("meow" + (1 + seed % MeowCount));
-        float pitch = rng.Range(0.95f, 1.07f);
+        var (rate, src) = Recording("meow");
+        float pitch = (seed % MeowCount) switch { 0 => 1f, 1 => 1.06f, _ => 0.95f } * rng.Range(0.99f, 1.01f);
         int n = (int)(src.Length / pitch);
         var buf = new float[n];
         for (int i = 0; i < n; i++)

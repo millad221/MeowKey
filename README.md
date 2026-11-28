@@ -115,8 +115,8 @@ dotnet run --project src/MeowKey -- --snapshot out # render the art to PNG files
 | `tests/MeowKey.Core.Tests` | Unit tests for the core |
 | `installer` | Inno Setup script |
 
-All artwork is drawn from vector shapes in code. The only bundled assets are a few short
-public-domain cat recordings.
+All artwork is drawn from vector shapes in code. The only bundled assets are two short cat
+recordings (a meow and a purr).
 
 ## Adding a language
 
@@ -141,5 +141,5 @@ existing code style.
 
 [GNU General Public License v3.0](LICENSE)
 
-The meow and purr recordings are public domain / CC0; see
+The meow was recorded by the project's author; the purr recording is public domain. See
 [the sound credits](src/MeowKey.Core/Audio/Sounds/CREDITS.md).

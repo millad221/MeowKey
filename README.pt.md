@@ -57,4 +57,4 @@ Compilar a partir do código, adicionar um idioma e contribuir: veja o [README e
 
 [GNU General Public License v3.0](LICENSE)
 
-As gravações de miado e ronronar são de domínio público / CC0; veja [os créditos de som](src/MeowKey.Core/Audio/Sounds/CREDITS.md).
+O miado foi gravado pelo autor do projeto e o ronronar é de domínio público; veja [os créditos de som](src/MeowKey.Core/Audio/Sounds/CREDITS.md).

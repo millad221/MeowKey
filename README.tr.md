@@ -57,4 +57,4 @@ Kaynaktan derleme, dil ekleme ve katkıda bulunma için [İngilizce README](READ
 
 [GNU General Public License v3.0](LICENSE)
 
-Miyav ve mırlama kayıtları kamu malıdır / CC0; bkz. [ses kaynakları](src/MeowKey.Core/Audio/Sounds/CREDITS.md).
+Miyav sesini projenin sahibi kaydetti, mırlama kaydı kamu malıdır; bkz. [ses kaynakları](src/MeowKey.Core/Audio/Sounds/CREDITS.md).

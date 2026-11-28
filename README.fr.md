@@ -57,4 +57,4 @@ Compiler depuis les sources, ajouter une langue, contribuer : voir le [README en
 
 [GNU General Public License v3.0](LICENSE)
 
-Les enregistrements de miaulements et de ronronnement sont dans le domaine public / CC0 ; voir [les crédits sonores](src/MeowKey.Core/Audio/Sounds/CREDITS.md).
+Le miaulement a été enregistré par l'auteur du projet et le ronronnement est dans le domaine public ; voir [les crédits sonores](src/MeowKey.Core/Audio/Sounds/CREDITS.md).

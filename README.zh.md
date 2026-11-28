@@ -57,4 +57,4 @@ MeowKey 读取键盘和鼠标只是为了让猫咪动起来。按键只在当前
 
 [GNU General Public License v3.0](LICENSE)
 
-喵叫和呼噜声录音属于公有领域 / CC0；参见[声音来源](src/MeowKey.Core/Audio/Sounds/CREDITS.md)。
+喵叫声由项目作者录制，呼噜声录音属于公有领域；参见[声音来源](src/MeowKey.Core/Audio/Sounds/CREDITS.md)。
