@@ -24,7 +24,7 @@ internal static class Snapshot
         using var scene = new SceneRenderer(gpu, CatAppearance.Default, DeskTheme.Charcoal);
 
         void Shot(string name, Action<CatRig, DeskRig> script, float seconds, bool light = false,
-                  SceneLayout? layout = null, Vector2? cursorScene = null)
+                  SceneLayout? layout = null, Vector2? cursorScene = null, Action<CatRig, DeskRig>? everyFrame = null)
         {
             var L = layout ?? new SceneLayout();
             var cat = new CatRig(7);
@@ -33,6 +33,7 @@ internal static class Snapshot
             int steps = (int)(seconds * 120);
             for (int i = 0; i < steps; i++)
             {
+                everyFrame?.Invoke(cat, desk);
                 desk.Update(1f / 120);
                 var cursor = (cursorScene ?? L.HeadCenter + new Vector2(0, 400)) - L.HeadCenter;
                 var dp = desk.Pose;
@@ -64,9 +65,9 @@ internal static class Snapshot
         Shot("30-yawn", (c, _) => c.Apply(Mood(o => o with { MouthOpen = 1f, LidFloor = 1f, LidDirect = true, HeadLift = 3.5f, EarBack = 0.4f })), 0.6f, light: true);
         Shot("31-groom-lick", (c, d) =>
         {
-            c.Apply(Mood(o => o with { Tongue = 1f, MouthOpen = 0.3f, LidFloor = 0.6f, TiltBias = 0.1f }));
-            d.SetPawAction(Hand.Left, L0.HeadCenter + new Vector2(4, 52), 1f, true);
-        }, 0.8f, light: true);
+            c.Apply(Mood(o => o with { Tongue = 1f, MouthOpen = 0.4f, LidFloor = 0.6f, TiltBias = 0.16f, HeadDroop = 5f, HeadLift = -4f, Gaze = new Vector2(14, 70) }));
+        }, 0.8f, light: true,
+        everyFrame: (c, d) => d.SetPawAction(Hand.Left, L0.HeadCenter + new Vector2(6, 44) + scene.Cat.MouthMotion(c.Pose), 1.2f, true));
         Shot("32-groom-wash", (c, d) =>
         {
             c.Apply(Mood(o => o with { LidFloor = 0.85f, TiltBias = 0.2f, EarBack = 0.3f }));
@@ -266,7 +267,59 @@ internal static class Snapshot
         RoamPoses(dir);
         CarePoses(dir);
         LifePoses(dir);
+        GroomPoses(dir);
         return 0;
+    }
+
+    /// <summary>
+    /// A wash, frame by frame, straight from the mood machine: licking the paw, washing the face,
+    /// licking the chest from the front and the flank from the side.
+    /// </summary>
+    private static void GroomPoses(string dir)
+    {
+        const int cw = 260, ch = 250, cols = 5;
+        const float u = 1.0f;
+        float[] front = [0.25f, 0.45f, 0.65f, 1.0f, 3.2f, 5.6f, 5.8f, 6.0f, 6.2f, 6.4f];
+        float[] side = [5.6f, 5.8f, 6.0f, 6.2f, 6.4f];
+        int count = front.Length + side.Length;
+        int rows = (count + cols - 1) / cols;
+        using var gpu = GpuContext.CreateOffscreen(cw * cols, ch * rows);
+        using var cr = new CatRenderer(gpu, CatAppearance.Default);
+        using var line = gpu.Ctx.CreateSolidColorBrush(new Color4(0.55f, 0.58f, 0.64f, 1f));
+        var ctx = gpu.Ctx;
+        ctx.BeginDraw();
+        ctx.Transform = Matrix3x2.Identity;
+        ctx.Clear(new Color4(0.97f, 0.97f, 0.98f, 1f));
+        for (int i = 0; i < count; i++)
+        {
+            bool isSide = i >= front.Length;
+            float t = isSide ? side[i - front.Length] : front[i];
+            var m = new ActivityMachine(1) { SleepyDelay = 1000f, AsleepDelay = 2000f, MouseHand = Hand.Right };
+            m.Groom();
+            for (float k = 0; k < t; k += 1f / 120) m.Update(1f / 120, false, false);
+            var o = m.Output;
+            var cat = new CatRig(3);
+            var rp = isSide
+                ? new MeowKey.Core.Roam.RoamPose { Face = 1f, Sit = 1f, Lick = o.LickBody, Chew = t }
+                : new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f, Chew = t };
+            cat.TailLift = MeowKey.Core.Roam.RoamFigure.Tail(rp).lift;
+            cat.Apply(o);
+            MeowKey.Core.Roam.RoamPaws? paws = null;
+            if (!isSide && o.Paw is { } req)
+            {
+                paws = new MeowKey.Core.Roam.RoamPaws();
+                for (int k = 0; k < 240; k++) paws.Update(1f / 120, req, true);
+            }
+            for (int k = 0; k < 240; k++) cat.Update(1f / 120, new Vector2(300, 0), new Vector2(300, 0), 1f);
+            var feet = new Vector2(i % cols * cw + cw / 2f, i / cols * ch + ch - 22f);
+            ctx.Transform = Matrix3x2.Identity;
+            ctx.DrawLine(feet + new Vector2(-cw / 2f + 8, 0), feet + new Vector2(cw / 2f - 8, 0), line, 1.5f);
+            cr.DrawRoam(cat.Pose, rp, Matrix3x2.CreateScale(u) * Matrix3x2.CreateTranslation(feet), null, paws);
+        }
+        gpu.EndDrawAndPresent();
+        var px = gpu.ReadPixels(out int stride);
+        using var fs = File.Create(Path.Combine(dir, "groom.png"));
+        PngWriter.Write(fs, cw * cols, ch * rows, px, stride);
     }
 
     /// <summary>

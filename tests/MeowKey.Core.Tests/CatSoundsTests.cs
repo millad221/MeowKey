@@ -28,7 +28,7 @@ public class CatSoundsTests
     [Fact]
     public void ClawsOnThePost_TailStroking_HissAndGrowl_AreBuiltIn()
     {
-        foreach (var name in new[] { "scratch", "tailpet", "hiss", "angry" })
+        foreach (var name in CatSounds.Names.Where(n => n is not ("meow" or "purr" or "snore")))
         {
             var wav = CatSounds.Effect(name, 0.8f);
             Assert.NotNull(wav);
@@ -66,9 +66,32 @@ public class CatSoundsTests
     public void Snore_IsValid_AndLoopable()
     {
         var (rate, s) = Parse(CatSounds.Snore(0.5f));
-        Assert.InRange(s.Length / (double)rate, 2.5, 4.0);
+        Assert.InRange(s.Length / (double)rate, 5.0, 8.0);
         Assert.True(Rms(s) > 300);
         Assert.True(Math.Abs((int)s[0]) < 500 && Math.Abs((int)s[^1]) < 500);
+    }
+
+    [Fact]
+    public void EverySound_IsAsLoudAsTheOthers()
+    {
+        // Loudness of the sounding parts (50 ms frames above a fifth of the loudest), in dB.
+        double Level(byte[] wav)
+        {
+            var (rate, s) = Parse(wav);
+            int w = rate / 20;
+            var frames = Enumerable.Range(0, s.Length / w).Select(i => Rms(s.Skip(i * w).Take(w).ToArray())).ToArray();
+            double max = frames.Max();
+            var active = frames.Where(f => f > 0.2 * max).ToArray();
+            return 20 * Math.Log10(Math.Sqrt(active.Average(f => f * f)));
+        }
+        var levels = CatSounds.Names.Select(n => n switch
+        {
+            "meow" => CatSounds.Meow(1f, 0),
+            "purr" => CatSounds.Purr(1f),
+            "snore" => CatSounds.Snore(1f),
+            _ => CatSounds.Effect(n, 1f)!,
+        }).Select(Level).ToArray();
+        Assert.True(levels.Max() - levels.Min() < 4.5, string.Join(", ", levels.Select(l => l.ToString("0.0"))));
     }
 
     [Fact]

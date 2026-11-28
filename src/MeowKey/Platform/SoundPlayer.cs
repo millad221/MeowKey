@@ -2,7 +2,7 @@ using MeowKey.Core.Audio;
 
 namespace MeowKey.Platform;
 
-public enum LoopSound : byte { None, Purr, Snore, Scratch }
+public enum LoopSound : byte { None, Purr, Snore, Scratch, Eat, Drink }
 
 /// <summary>
 /// Plays the cat sounds with PlaySound from memory (no audio engine loaded, ~zero cost
@@ -10,7 +10,8 @@ public enum LoopSound : byte { None, Purr, Snore, Scratch }
 /// </summary>
 internal sealed unsafe class SoundPlayer : IDisposable
 {
-    private byte[]? _purr, _snore, _scratch;
+    private byte[]? _purr, _snore;
+    private readonly Dictionary<LoopSound, byte[]?> _loops = new();
     private readonly Dictionary<string, byte[]?> _effects = new();
     private double _busyUntil;
     private readonly byte[]?[] _meows = new byte[CatSounds.MeowCount][];
@@ -32,7 +33,8 @@ internal sealed unsafe class SoundPlayer : IDisposable
 
     private void Forget()
     {
-        _purr = _snore = _scratch = null;
+        _purr = _snore = null;
+        _loops.Clear();
         _effects.Clear();
         for (int i = 0; i < _meows.Length; i++) _meows[i] = null;
     }
@@ -76,6 +78,14 @@ internal sealed unsafe class SoundPlayer : IDisposable
         return true;
     }
 
+    private byte[]? LoopData(LoopSound sound)
+    {
+        if (_loops.TryGetValue(sound, out var data)) return data;
+        data = CatSounds.Effect(sound.ToString().ToLowerInvariant(), _volume) is { } wav ? Pinned(wav) : null;
+        _loops[sound] = data;
+        return data;
+    }
+
     /// <summary>A one-off sound is still playing (a loop waits for it instead of cutting it off).</summary>
     public bool Busy => Now < _busyUntil;
 
@@ -99,12 +109,13 @@ internal sealed unsafe class SoundPlayer : IDisposable
             return;
         }
         if (Busy) return;
-        var data = sound switch
+        byte[]? data = sound switch
         {
             LoopSound.Purr => _purr ??= Pinned(CatSounds.Purr(_volume)),
-            LoopSound.Scratch => _scratch ??= Pinned(CatSounds.Effect("scratch", _volume * 0.8f) ?? CatSounds.Purr(0f)),
-            _ => _snore ??= Pinned(CatSounds.Snore(_volume * 0.7f)),
+            LoopSound.Snore => _snore ??= Pinned(CatSounds.Snore(_volume)),
+            _ => LoopData(sound),
         };
+        if (data is null) return;
         _loop = sound;
         fixed (byte* p = data) Win32.PlaySound(p, 0, Win32.SND_MEMORY | Win32.SND_ASYNC | Win32.SND_LOOP | Win32.SND_NODEFAULT);
     }

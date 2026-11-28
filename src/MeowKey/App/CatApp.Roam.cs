@@ -183,7 +183,11 @@ internal sealed partial class CatApp
         _inputThisFrame = false;
         _keysThisFrame = _clicksThisFrame = 0;
         if (_mood.TakeMeow()) _sound.Meow();
+        // Chewing or lapping only once the head is down in the bowl.
+        bool inBowl = _roam.Pose.Dip > 0.7f;
         UpdateSounds(now, _act == RoamAct.Scratch ? LoopSound.Scratch
+                        : _act == RoamAct.Eat && inBowl ? LoopSound.Eat
+                        : _act == RoamAct.Drink && inBowl ? LoopSound.Drink
                         : _mood.IsPurring ? LoopSound.Purr : _mood.IsSnoring ? LoopSound.Snore : LoopSound.None);
         var mood = _mood.Output;
         var senses = new RoamSenses
@@ -217,6 +221,14 @@ internal sealed partial class CatApp
         _roam.Update(dt, ppu, senses);
         var rp = _roam.Pose;
         var pawMood = _act == RoamAct.Play ? ActMood(mood, (float)now).Paw : _act == RoamAct.None ? mood.Paw : null;
+        if (pawMood is { InFront: true } raised)
+        {
+            // Follow the face (as drawn sitting: a gentler lean, no shift) so a licked paw meets the tongue.
+            var drawn = _cat.Pose;
+            drawn.BodyLean *= 0.4f;
+            drawn.BodyShift = Vector2.Zero;
+            pawMood = raised with { Target = raised.Target + _scene.Cat.MouthMotion(drawn) };
+        }
         _paws.Update(dt, pawMood, rp.State == RoamState.Sit && rp.Front > 0.9f);
         (_cat.TailLift, _cat.TailCurlBias) = RoamFigure.Tail(rp);
         _cat.SetBodyInfluence(0f, Vector2.Zero);

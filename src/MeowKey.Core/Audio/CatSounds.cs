@@ -4,8 +4,8 @@ using MeowKey.Core.Numerics;
 namespace MeowKey.Core.Audio;
 
 /// <summary>
-/// Cat sounds: real recordings for the meow, the purr and claws on the scratching post (see
-/// Sounds/CREDITS.md), a synthesized snore and hiss. Everything is built as an in-memory WAV.
+/// Cat sounds: real recordings (see Sounds/CREDITS.md), built as in-memory WAVs. Every sound, the
+/// bundled ones and the user's own, is brought to the same loudness so the cat sounds like one cat.
 /// </summary>
 public static class CatSounds
 {
@@ -18,10 +18,14 @@ public static class CatSounds
     public static string? CustomFolder { get; set; }
 
     /// <summary>
-    /// Every sound the cat can make: meow, purr and snore; claws on the post; the happy sound when
-    /// stroked at the base of the tail; an angry growl (dirty litter box); a hiss (frightened).
+    /// Every sound the cat can make: meow, purr and snore; claws on the post; eating and drinking;
+    /// happy chirps at play; the happy sound when stroked at the base of the tail; an angry growl
+    /// (dirty litter box); a frightened yowl.
     /// </summary>
-    public static readonly string[] Names = ["meow", "purr", "snore", "scratch", "tailpet", "angry", "hiss"];
+    public static readonly string[] Names = ["meow", "purr", "snore", "scratch", "eat", "drink", "play", "tailpet", "angry", "scared"];
+
+    /// <summary>Loudness every sound is brought to (RMS of its sounding parts, full scale = 1).</summary>
+    private const float TargetLevel = 0.14f;
     /// <summary>Pitch variations of the one recorded meow, so it doesn't sound the same every time.</summary>
     public const int MeowCount = 3;
 
@@ -48,6 +52,13 @@ public static class CatSounds
     public static byte[] Purr(float volume)
     {
         var (rate, src) = Recording("purr");
+        return ToWav(src, volume, rate);
+    }
+
+    /// <summary>A real snore, two breaths long; loops seamlessly.</summary>
+    public static byte[] Snore(float volume)
+    {
+        var (rate, src) = Recording("snore");
         return ToWav(src, volume, rate);
     }
 
@@ -126,8 +137,8 @@ public static class CatSounds
     }
 
     /// <summary>
-    /// Any other sound by name: the user's file, else the bundled recording, else a stand-in (a low
-    /// meow for "angry", a synthesized hiss), else null when the cat has nothing to play for it.
+    /// Any sound by name: the user's file, else the bundled recording, else null when the cat has
+    /// nothing to play for it.
     /// </summary>
     public static byte[]? Effect(string name, float volume)
     {
@@ -142,106 +153,57 @@ public static class CatSounds
             var b = Bundled(name);
             return ToWav(b.samples, volume, b.rate);
         }
-        return name switch
-        {
-            "angry" => Pitched(Recording("meow"), 0.74f, volume),
-            "hiss" => SynthHiss(volume),
-            _ => null,
-        };
+        return null;
     }
 
     private static bool HasBundled(string name) =>
         typeof(CatSounds).Assembly.GetManifestResourceInfo("MeowKey.Sounds." + name) is not null;
 
-    private static byte[] Pitched((int rate, float[] samples) rec, float pitch, float volume)
-    {
-        var src = rec.samples;
-        int n = (int)(src.Length / pitch);
-        var buf = new float[n];
-        for (int i = 0; i < n; i++)
-        {
-            float x = i * pitch;
-            int k = (int)x;
-            float f = x - k;
-            float a = src[Math.Min(k, src.Length - 1)], b = src[Math.Min(k + 1, src.Length - 1)];
-            buf[i] = a + (b - a) * f;
-        }
-        return ToWav(buf, volume, rec.rate);
-    }
 
-    /// <summary>A short, breathy hiss: high-passed noise that bursts and fades (~0.9 s).</summary>
-    private static byte[] SynthHiss(float volume)
-    {
-        var rng = new Rng(77);
-        int n = (int)(0.9f * Rate);
-        var buf = new float[n];
-        float lp = 0f, hp = 0f, prev = 0f;
-        for (int i = 0; i < n; i++)
-        {
-            float t = i / (float)Rate;
-            float noise = rng.NextFloat() * 2f - 1f;
-            lp += 0.55f * (noise - lp);
-            hp = 0.9f * (hp + lp - prev);
-            prev = lp;
-            float env = MathF.Min(1f, t / 0.04f) * MathF.Exp(-MathF.Max(0f, t - 0.15f) * 3.2f);
-            buf[i] = hp * env;
-        }
-        return ToWav(buf, volume);
-    }
 
-    /// <summary>The user's own snore.wav if there is one, else a synthesized snore.</summary>
-    public static byte[] Snore(float volume) =>
-        Custom("snore") is { } c ? ToWav(c.samples, volume, c.rate) : SynthSnore(volume);
 
     /// <summary>The built-in version of a sound at full volume (to show the user what is used).</summary>
     /// <returns>Null when there is no built-in sound of that name (the user can add one).</returns>
-    public static byte[]? BuiltIn(string name) => name switch
-    {
-        "meow" or "purr" => ToWav(Bundled(name).samples, 1f, Bundled(name).rate),
-        "snore" => SynthSnore(1f),
-        _ => Fallback(name, 1f),
-    };
+    public static byte[]? BuiltIn(string name) => Fallback(name, 1f);
 
-    /// <summary>A soft, cute snore: rumbling inhale, whistly exhale (~3.2 s, loops seamlessly).</summary>
-    private static byte[] SynthSnore(float volume)
+
+    /// <summary>
+    /// Brings a sound to <see cref="TargetLevel"/>: measured over its sounding parts only (so pauses
+    /// don't count), with a soft limit on the few peaks that would go over.
+    /// </summary>
+    private static float[] Level(float[] buf, int rate)
     {
-        var rng = new Rng(31);
-        float dur = 3.2f;
-        int n = (int)(dur * Rate);
-        var buf = new float[n];
-        float lp = 0, lp2 = 0;
-        for (int i = 0; i < n; i++)
+        int w = Math.Max(1, rate / 20);
+        double max = 0, sum = 0;
+        int count = 0;
+        var frames = new List<double>();
+        for (int i = 0; i + w <= buf.Length || i == 0 && buf.Length > 0; i += w)
         {
-            float t = i / (float)Rate;
-            float u = t / dur;
-            float noise = rng.NextFloat() * 2f - 1f;
-            lp += 0.05f * (noise - lp);
-            lp2 += 0.05f * (lp - lp2);
-            float s = 0f;
-            if (u < 0.45f)
-            {
-                // Inhale: a gentle flutter (~38 Hz) of filtered noise, swelling then fading.
-                float env = MathF.Sin(MathF.PI * u / 0.45f);
-                float flutter = 0.6f + 0.4f * MathF.Sin(MathF.Tau * 38f * t);
-                s = lp2 * 9f * flutter * env;
-            }
-            else if (u > 0.55f && u < 0.92f)
-            {
-                // Exhale: a soft, airy "fuu" with a faint whistle.
-                float v = (u - 0.55f) / 0.37f;
-                float env = MathF.Sin(MathF.PI * v) * 0.55f;
-                s = (lp * 3f + 0.25f * MathF.Sin(MathF.Tau * (620f - 120f * v) * t)) * env;
-            }
-            buf[i] = s;
+            double e = 0;
+            int end = Math.Min(buf.Length, i + w);
+            for (int k = i; k < end; k++) e += buf[k] * buf[k];
+            e = Math.Sqrt(e / Math.Max(1, end - i));
+            frames.Add(e);
+            max = Math.Max(max, e);
         }
-        return ToWav(buf, volume);
+        foreach (var e in frames)
+            if (e > 0.2 * max) { sum += e * e; count++; }
+        double active = count > 0 ? Math.Sqrt(sum / count) : 0;
+        if (active < 1e-6) return buf;
+        float gain = (float)(TargetLevel / active);
+        var y = new float[buf.Length];
+        for (int i = 0; i < buf.Length; i++)
+        {
+            float v = buf[i] * gain, m = MathF.Abs(v);
+            y[i] = m <= 0.9f ? v : MathF.Sign(v) * (0.9f + 0.08f * MathF.Tanh((m - 0.9f) / 0.08f));
+        }
+        return y;
     }
 
     private static byte[] ToWav(float[] buf, float volume, int rate = Rate)
     {
-        float peak = 1e-6f;
-        foreach (var v in buf) peak = MathF.Max(peak, MathF.Abs(v));
-        float gain = Math.Clamp(volume, 0f, 1f) * 32767f / peak;
+        buf = Level(buf, rate);
+        float gain = Math.Clamp(volume, 0f, 1f) * 32767f;
 
         var wav = new byte[44 + buf.Length * 2];
         var s = wav.AsSpan();

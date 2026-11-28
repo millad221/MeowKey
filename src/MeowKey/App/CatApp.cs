@@ -258,7 +258,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     /// </summary>
     private void UpdateSounds(double now, LoopSound loop)
     {
-        if (_mood.TakeHiss()) _sound.Play("hiss");
+        if (_mood.TakeHiss()) _sound.Play("scared");
         if (_petRump && Petted && now >= _nextTailPetSound)
         {
             _nextTailPetSound = now + 12;
@@ -365,9 +365,13 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
                 "  purr.wav     - purring while petted (plays in a loop)",
                 "  snore.wav    - snoring while asleep (plays in a loop)",
                 "  scratch.wav  - claws on the scratching post (plays in a loop)",
+                "  eat.wav      - eating from the bowl (plays in a loop)",
+                "  drink.wav    - lapping water (plays in a loop)",
+                "  play.wav     - happy chirps while playing with the rope",
                 "  tailpet.wav  - stroked at the base of the tail",
                 "  angry.wav    - cross about a dirty litter box",
-                "  hiss.wav     - frightened",
+                "  scared.wav   - frightened",
+                "Every sound is brought to the same loudness, yours too.",
                 "Delete your file to go back to the built-in sound. Changes apply when you open settings again.",
             ]);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SoundsFolder) { UseShellExecute = true });
@@ -543,7 +547,9 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         if (mood.Paw is { } paw && (paw.Hand == _pawActionHand || _desk.IsPawFree(paw.Hand)))
         {
             if (_pawActionHand is { } prev && prev != paw.Hand) _desk.ClearPawAction(prev);
-            _desk.SetPawAction(paw.Hand, layout.HeadCenter + paw.Target, paw.Lift, paw.InFront);
+            // Aimed where the face is now, so a paw raised to be licked meets the tongue.
+            var target = layout.HeadCenter + paw.Target + (paw.InFront ? _scene.Cat.MouthMotion(_cat.Pose) : Vector2.Zero);
+            _desk.SetPawAction(paw.Hand, target, paw.Lift, paw.InFront);
             _pawActionHand = paw.Hand;
         }
         else if (_pawActionHand is { } h)

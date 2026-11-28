@@ -343,6 +343,21 @@ internal sealed partial class CatRenderer : IDisposable
         ctx.FillEllipse(pawEllipse, B(pawColor == Slot(_marks.BaseSlot) ? _armTone : pawColor));
     }
 
+    /// <summary>
+    /// How far the mouth has moved from where it sits at rest (cat design units): the head leans,
+    /// tilts, droops and turns, and a paw raised to be licked has to follow it.
+    /// </summary>
+    public Vector2 MouthMotion(in CatPose pose)
+    {
+        var s = _shapes;
+        var mouth = s.Nose + new Vector2(0f, 9f);
+        var rest = Vector2.Transform(mouth, Matrix3x2.CreateScale(HeadScale, s.HeadPivot));
+        var headM = Matrix3x2.CreateScale(HeadScale, s.HeadPivot) * RotateAround(s.HeadPivot, pose.HeadTilt)
+                  * Matrix3x2.CreateTranslation(pose.HeadOffset + new Vector2(0, -2.2f * pose.Breath)) * HeadFollow(pose);
+        var faceM = Matrix3x2.CreateTranslation(pose.HeadLook.X * 7f, pose.HeadLook.Y * 5.5f) * headM;
+        return Vector2.Transform(mouth, faceM) - rest;
+    }
+
     /// <summary>Head, ears, face and head/face accessories (in front of the legs).</summary>
     public void DrawHead(in CatPose pose, Matrix3x2 world)
     {

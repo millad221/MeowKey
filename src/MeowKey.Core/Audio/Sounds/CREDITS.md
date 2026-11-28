@@ -3,8 +3,16 @@
 | File | Source | License |
 |---|---|---|
 | meow.wav | Recorded and contributed by the project's author for MeowKey | GPL-3.0, like the rest of the project |
+| tailpet.wav | The author's own cat, stroked at the base of the tail; recorded and contributed by the project's author | GPL-3.0, like the rest of the project |
+| play.wav | Two of the chirps from tailpet.wav | GPL-3.0, like the rest of the project |
+| angry.wav | Recorded and contributed by the project's author | GPL-3.0, like the rest of the project |
+| scared.wav | Recorded and contributed by the project's author | GPL-3.0, like the rest of the project |
+| scratch.wav | Claws on a scratching post, recorded and contributed by the project's author | GPL-3.0, like the rest of the project |
 | purr.wav | [Purr (10 sec loopable).ogg](https://commons.wikimedia.org/wiki/File:Purr_(10_sec_loopable).ogg) on Wikimedia Commons, by Insanejeff (English Wikipedia) | Public domain |
-| scratch.wav | Claws on a scratching post, recorded and contributed by the project's author for MeowKey | GPL-3.0, like the rest of the project |
-| tailpet.wav | The author's own cat, stroked at the base of the tail; recorded and contributed by the project's author for MeowKey | GPL-3.0, like the rest of the project |
+| eat.wav | [Cat eating noisily.ogg](https://commons.wikimedia.org/wiki/File:Cat_eating_noisily.ogg) on Wikimedia Commons, by admin_phpbb | Public domain |
+| snore.wav | [Blue British Shorthair cat snoring 01.ogg](https://commons.wikimedia.org/wiki/File:Blue_British_Shorthair_cat_snoring_01.ogg) on Wikimedia Commons, by Czeva; de-noised, trimmed and looped | CC BY-SA 4.0 |
+| drink.wav | Made for MeowKey: lapping modelled as small rising water-bubble resonances, about four laps a second | GPL-3.0, like the rest of the project |
 
-All recordings were trimmed, filtered (the tail sound also de-noised) and converted to 16-bit mono WAV. The snore and the hiss are synthesized in code.
+All recordings were trimmed, filtered and converted to 16-bit mono WAV at 22050 Hz, and brought to
+the same loudness so that the cat sounds like one cat. The cat's voice in tailpet, play, angry and
+scared was also matched to the meow: the same tone colour, and moved part of the way to its pitch.

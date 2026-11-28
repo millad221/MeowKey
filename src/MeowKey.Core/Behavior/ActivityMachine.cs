@@ -617,27 +617,34 @@ public sealed class ActivityMachine
         float side = _groomHand == Hand.Left ? 1f : -1f;  // cat's left paw is on the screen's right
         if (t >= 5.2f)
         {
-            // Head down and round to the shoulder and flank, tongue going in long strokes.
+            // Head right down on the chest and shoulder; each lick is a long stroke, the head
+            // pressing down through the fur with the tongue out against it.
+            float s = MathF.Max(0f, MathF.Sin((t - 5.2f) * MathF.Tau * 1.6f));
             o.LickBody = 1f;
             o.Paw = null;
-            o.MouthOpen = 0.3f;
-            o.Tongue = 0.5f + 0.5f * MathF.Max(0f, MathF.Sin(t * 9f));
+            o.MouthOpen = 0.25f + 0.1f * s;
+            o.Tongue = 0.35f + 0.65f * s;
             o.LidFloor = 0.85f;
-            o.HeadDroop = 14f;
-            o.TiltBias = 0.3f * side;
-            o.Gaze = new Vector2(side * 40f, 80f);
+            o.HeadDroop = 22f;
+            o.HeadLift = -5f * s;
+            o.TiltBias = 0.36f * side;
+            o.Gaze = new Vector2(side * 50f, 100f);
             o.TailSway = 0.6f;
             return;
         }
         if (t < 2.4f)
         {
-            // Paw just below the chin so the tongue is seen licking its top.
-            o.Paw = new PawRequest(_groomHand, new Vector2(side * 4f, 52f), 1f, InFront: true);
-            o.MouthOpen = 0.3f;
-            o.Tongue = 0.55f + 0.45f * MathF.Max(0f, MathF.Sin(t * 13f));
+            // The paw is raised to the mouth; with each lick the head comes down onto it and the
+            // paw rises to meet the tongue.
+            float s = MathF.Max(0f, MathF.Sin(t * MathF.Tau * 2.2f));
+            o.Paw = new PawRequest(_groomHand, new Vector2(side * 6f, 44f - 4f * s), 1.2f, InFront: true);
+            o.MouthOpen = 0.25f + 0.15f * s;
+            o.Tongue = 0.3f + 0.7f * s;
             o.LidFloor = 0.6f;
-            o.TiltBias = 0.1f * side;
-            o.Gaze = new Vector2(side * 10f, 60f);
+            o.HeadDroop = 5f;
+            o.HeadLift = -4f * s;
+            o.TiltBias = 0.16f * side;
+            o.Gaze = new Vector2(side * 14f, 70f);
         }
         else
         {

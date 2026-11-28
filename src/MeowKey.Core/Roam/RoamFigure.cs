@@ -110,8 +110,8 @@ public static class RoamFigure
             TailBase = At(-46f + 8f * lie, -9f + 15f * lie),
         };
         // Washing the flank: the head swings back over the body, chin down to the fur.
-        f.Neck = Vector2.Lerp(f.Neck, At(-14f, -26f), 0.9f * lick);
-        f.HeadTilt += 0.5f * lick;
+        f.Neck = Vector2.Lerp(f.Neck, At(-16f, -15f) + new Vector2(0f, 3f * MathF.Max(0f, MathF.Sin(chew * MathF.Tau * 1.6f))), 0.95f * lick);
+        f.HeadTilt += 0.6f * lick;
         // On its back: the head rests at the front end, chin up, watching its paws.
         f.Neck = Vector2.Lerp(f.Neck, torso + new Vector2(74f, 16f), roll);
         f.HeadTilt = f.HeadTilt * (1f - roll) - 0.6f * roll;

@@ -462,6 +462,7 @@ internal sealed unsafe partial class CatApp : IItemHost
             _actTime = 0f;
             _actCue = 0;
             if (_act == RoamAct.Angry) _sound.Play("angry");
+            if (_act == RoamAct.Play) _sound.Play("play");
         }
         if (_act != RoamAct.None)
         {
@@ -480,6 +481,7 @@ internal sealed unsafe partial class CatApp : IItemHost
                     {
                         w.SetVisible(false);
                         _ropeHidden = true;
+                        _sound.Play("play");
                     }
                     else if (!lie && _ropeHidden && _roam.Pose.Roll < 0.45f) ShowRope();
                     if (!_ropeHidden && !lie) RenderItem(w, play: _actTime + 0.01f);
