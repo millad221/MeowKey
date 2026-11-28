@@ -10,7 +10,7 @@
 | scratch.wav | Claws on a scratching post, recorded and contributed by the project's author | GPL-3.0, like the rest of the project |
 | purr.wav | [Purr (10 sec loopable).ogg](https://commons.wikimedia.org/wiki/File:Purr_(10_sec_loopable).ogg) on Wikimedia Commons, by Insanejeff (English Wikipedia) | Public domain |
 | eat.wav | [Cat eating noisily.ogg](https://commons.wikimedia.org/wiki/File:Cat_eating_noisily.ogg) on Wikimedia Commons, by admin_phpbb | Public domain |
-| snore.wav | [Blue British Shorthair cat snoring 01.ogg](https://commons.wikimedia.org/wiki/File:Blue_British_Shorthair_cat_snoring_01.ogg) on Wikimedia Commons, by Czeva; de-noised, trimmed and looped | CC BY-SA 4.0 |
+| snore.wav | [Blue British Shorthair cat snoring 01.ogg](https://commons.wikimedia.org/wiki/File:Blue_British_Shorthair_cat_snoring_01.ogg) on Wikimedia Commons, by Czeva: its two snores, cleaned, each followed by a soft breath out made for MeowKey, as slow sleeping breaths | CC BY-SA 4.0 |
 | drink.wav | Made for MeowKey: lapping modelled as small rising water-bubble resonances, about four laps a second | GPL-3.0, like the rest of the project |
 
 All recordings were trimmed, filtered and converted to 16-bit mono WAV at 22050 Hz, and brought to
