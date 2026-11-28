@@ -14,6 +14,7 @@
 | drink.wav | Made for MeowKey: lapping modelled as small rising water-bubble resonances, about four laps a second | GPL-3.0, like the rest of the project |
 
 All recordings were trimmed, filtered and converted to 16-bit mono WAV at 22050 Hz, and brought to
-the same loudness so that the cat sounds like one cat. tailpet, play, angry and scared were also
-given the meow's voice: each keeps its own melody and rhythm, but takes the meow's timbre (its
-spectral envelope, frame by frame) and is moved into the meow's pitch register.
+the same loudness so that the cat sounds like one cat. tailpet and play keep the author's cat's own
+voice: only its clearest moments, gently de-noised, with the hiss between the voice's harmonics
+lowered. angry and scared were given the meow's voice: each keeps its own melody and rhythm, but
+takes the meow's timbre (its spectral envelope, frame by frame) and is moved into its pitch register.
