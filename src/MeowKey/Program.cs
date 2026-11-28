@@ -12,6 +12,8 @@ internal static class Program
     {
         if (args.Length >= 2 && args[0] == "--snapshot")
             return Snapshot.Run(args[1]);
+        if (args.Length >= 2 && args[0] == "--demo")
+            return DemoVideo.Run(args[1]);
         if (args.Length >= 2 && args[0] == "--animate")
             return Snapshot.Animate(args[1]);
         if (args.Length >= 2 && args[0] == "--senses-test")

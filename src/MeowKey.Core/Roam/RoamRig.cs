@@ -685,12 +685,13 @@ public sealed class RoamRig
         bool eating = _act is RoamAct.Eat or RoamAct.Drink;
         // Sitting is side-on, the way a cat sits down after walking; it only turns to face you when
         // carried, in the litter box, or back at its desk.
-        bool sideAct = _act is RoamAct.Scratch or RoamAct.Demand or RoamAct.Angry || _act == RoamAct.Play && _playLie || _lickNow;
+        // Stroked at the base of the tail it stands side-on, so its rear can come up into the hand.
+        bool sideAct = _act is RoamAct.Scratch or RoamAct.Demand or RoamAct.Angry || _act == RoamAct.Play && _playLie || _lickNow || _rumpPet;
         bool front = State == RoamState.Held
                      || State == RoamState.Sit && (_act is RoamAct.Litter || _act == RoamAct.Play && !_playLie || _faceViewer && !sideAct) && _fearNow < 0.3f;
         bool sitting = State == RoamState.Sit;
         _scratch.Target = _act == RoamAct.Scratch ? 1f : 0f;
-        _sit.Target = sitting && !front && !eating && !(sideAct && !_lickNow) && _fearNow < 0.3f && _front.Value < 0.5f ? 1f : 0f;
+        _sit.Target = sitting && !front && !eating && !(sideAct && !_lickNow) && !_rumpPet && _fearNow < 0.3f && _front.Value < 0.5f ? 1f : 0f;
         // The waking stretch: front legs out first, then a hind leg.
         float st = State == RoamState.Stretch ? _stateTime : -1f;
         _bow.Target = st >= 0.45f && st < 2.0f ? 1f : 0f;

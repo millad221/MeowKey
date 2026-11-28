@@ -222,6 +222,17 @@ public class RoamTests
     }
 
     [Fact]
+    public void StrokedAtTheBaseOfTheTail_StandsAndRaisesItsRear()
+    {
+        var r = Landed();
+        Run(r, 2f);
+        Run(r, 1.5f, new RoamSenses { Petted = true, RumpPet = true });
+        Assert.Equal(RoamState.Sit, r.State);
+        Assert.True(r.Pose.Sit < 0.1f && r.Pose.Front < 0.1f, $"sit {r.Pose.Sit}, front {r.Pose.Front}");
+        Assert.True(r.Pose.RumpUp > 0.8f);
+    }
+
+    [Fact]
     public void BaseOfTheTail_IsForStroking_FromEitherView()
     {
         var side = new RoamPose { Face = 1f, Sit = 0f };
