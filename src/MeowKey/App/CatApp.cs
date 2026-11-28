@@ -261,7 +261,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         if (_mood.TakeHiss()) _sound.Play("hiss");
         if (_petRump && Petted && now >= _nextTailPetSound)
         {
-            _nextTailPetSound = now + 7;
+            _nextTailPetSound = now + 12;
             _sound.Play("tailpet");
         }
         _sound.Loop(loop);

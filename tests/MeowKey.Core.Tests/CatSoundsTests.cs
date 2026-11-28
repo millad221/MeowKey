@@ -26,9 +26,9 @@ public class CatSoundsTests
     private static double Rms(short[] s) => Math.Sqrt(s.Average(x => (double)x * x));
 
     [Fact]
-    public void ClawsOnThePost_HissAndGrowl_AreBuiltIn_ButTheTailSoundWaitsForTheUser()
+    public void ClawsOnThePost_TailStroking_HissAndGrowl_AreBuiltIn()
     {
-        foreach (var name in new[] { "scratch", "hiss", "angry" })
+        foreach (var name in new[] { "scratch", "tailpet", "hiss", "angry" })
         {
             var wav = CatSounds.Effect(name, 0.8f);
             Assert.NotNull(wav);
@@ -36,7 +36,7 @@ public class CatSoundsTests
             Assert.True(s.Length > rate / 4, name);
             Assert.True(Rms(s) > 500, name);
         }
-        Assert.Null(CatSounds.Effect("tailpet", 0.8f));
+        Assert.Null(CatSounds.Effect("no-such-sound", 0.8f));
         Assert.Contains("tailpet", CatSounds.Names);
     }
 
