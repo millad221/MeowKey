@@ -27,7 +27,18 @@ internal sealed class Updater
     /// <summary>Held open (read sharing only) from download to launch so nothing can swap the file.</summary>
     private FileStream? _lock;
 
-    public static Version Current => typeof(Updater).Assembly.GetName().Version is { } v ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : new Version(1, 0, 0);
+    public const string ReleasesPage = $"https://github.com/{Repo}/releases/latest";
+
+    /// <summary>For testing the whole update path against a real release.</summary>
+    internal static Version? PretendVersion { get; set; }
+
+    public static Version Current => PretendVersion ?? (typeof(Updater).Assembly.GetName().Version is { } v ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : new Version(1, 0, 0));
+
+    /// <summary>What went wrong last (shown under the update button).</summary>
+    public string? Error { get; private set; }
+
+    /// <summary>The download worked but the installer couldn't be started.</summary>
+    public bool InstallFailed { get; private set; }
 
     public UpdateState State => _state;
     public Version? Latest => _latest;
@@ -46,6 +57,7 @@ internal sealed class Updater
     {
         if (Busy) return;
         _state = UpdateState.Checking;
+        Error = null;
         _ = Task.Run(async () =>
         {
             try
@@ -64,7 +76,7 @@ internal sealed class Updater
                 if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest) || url is null
                     || !url.StartsWith($"https://github.com/{Repo}/releases/download/", StringComparison.Ordinal))
                 {
-                    _state = UpdateState.Failed;
+                    Fail("The latest release has no installer.");
                     return;
                 }
                 _latest = latest;
@@ -72,11 +84,19 @@ internal sealed class Updater
                 _digest = digest;
                 _state = latest > Current ? UpdateState.Available : UpdateState.UpToDate;
             }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
+            catch (Exception e)
             {
-                _state = UpdateState.Failed;
+                Fail(e);
             }
         });
+    }
+
+    private void Fail(Exception e) => Fail(e is TaskCanceledException ? "Timed out." : e.Message);
+
+    private void Fail(string error)
+    {
+        Error = error;
+        _state = UpdateState.Failed;
     }
 
     /// <summary>Downloads the new installer; <see cref="State"/> becomes Ready when it can be run.</summary>
@@ -84,6 +104,8 @@ internal sealed class Updater
     {
         if (_state != UpdateState.Available || _url is null || _latest is null) return;
         _state = UpdateState.Downloading;
+        Error = null;
+        InstallFailed = false;
         string url = _url, version = _latest.ToString();
         string? digest = _digest;
         _ = Task.Run(async () =>
@@ -94,12 +116,12 @@ internal sealed class Updater
                 // A real installer is a Windows executable of a sensible size.
                 if (bytes.Length < 500_000 || bytes[0] != (byte)'M' || bytes[1] != (byte)'Z')
                 {
-                    _state = UpdateState.Failed;
+                    Fail("The download is not an installer.");
                     return;
                 }
                 if (digest is not null && Convert.ToHexStringLower(SHA256.HashData(bytes)) != digest)
                 {
-                    _state = UpdateState.Failed;
+                    Fail("The download doesn't match GitHub's checksum.");
                     return;
                 }
                 // A fresh, randomly named folder in the user's own profile (not the shared temp folder),
@@ -108,16 +130,22 @@ internal sealed class Updater
                                           Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(dir);
                 string path = Path.Combine(dir, $"MeowKey-Setup-{version}.exe");
-                var fs = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
-                await fs.WriteAsync(bytes).ConfigureAwait(false);
-                await fs.FlushAsync().ConfigureAwait(false);
-                _lock = fs;
+                await using (var fs = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    await fs.WriteAsync(bytes).ConfigureAwait(false);
+                // Held read-only: Windows can still run it, but nothing else can change it meanwhile
+                // (a file open for writing can't be started at all).
+                _lock = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (!SHA256.HashData(_lock).AsSpan().SequenceEqual(SHA256.HashData(bytes)))
+                {
+                    Fail("The saved installer was changed.");
+                    return;
+                }
                 _installer = path;
                 _state = UpdateState.Ready;
             }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
+            catch (Exception e)
             {
-                _state = UpdateState.Failed;
+                Fail(e);
             }
         });
     }
@@ -131,9 +159,10 @@ internal sealed class Updater
             Process.Start(new ProcessStartInfo(_installer, "/SILENT /SUPPRESSMSGBOXES /NORESTART") { UseShellExecute = true });
             return true;
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception e)
         {
-            _state = UpdateState.Failed;
+            InstallFailed = true;
+            Fail(e);
             return false;
         }
         finally

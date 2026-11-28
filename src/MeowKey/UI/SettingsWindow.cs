@@ -1117,10 +1117,17 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
             UpdateState.UpToDate => "✓ " + Strings.T("upToDate"),
             UpdateState.Available => string.Format(Strings.T("updateAvailable"), up.Latest),
             UpdateState.Downloading or UpdateState.Ready => Strings.T("downloading"),
-            UpdateState.Failed => Strings.T("updateFailed"),
+            UpdateState.Failed => Strings.T(up.InstallFailed ? "installFailed" : "updateFailed"),
             _ => "",
         };
         ui.Label(ui.R(ContentX + 216, y + 80, ContentW - 216, 40), status, 12, state == UpdateState.Failed ? Ui.Muted : Ui.Accent, bold: true);
+        if (state == UpdateState.Failed)
+        {
+            if (ui.Button("openReleases", ui.R(ContentX, y + 126, 260, 36), Strings.T("openReleases")))
+                Process.Start(new ProcessStartInfo(Updater.ReleasesPage) { UseShellExecute = true });
+            if (up.Error is { Length: > 0 } err)
+                ui.Label(ui.R(ContentX + 272, y + 126, ContentW - 272, 36), err.Length > 90 ? err[..90] + "…" : err, 11, Ui.Muted);
+        }
         if (up.Busy) _dirty = true;
     }
 }

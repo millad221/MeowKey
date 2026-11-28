@@ -201,6 +201,8 @@
     "camHint": "Wave to say hello, stroke the air slowly to pet it, sweep your hand upwards to lift it. A sudden big movement may startle it.",
     "fearOn": "Sudden noises and movements can frighten it",
     "timidity": "How timid",
-    "sensesPrivacy": "Sound and pictures stay in memory for a moment and are never saved or sent. Only the features of your voice saying its name are kept, so it can recognise it."
+    "sensesPrivacy": "Sound and pictures stay in memory for a moment and are never saved or sent. Only the features of your voice saying its name are kept, so it can recognise it.",
+    "installFailed": "Downloaded, but the installer couldn't be started.",
+    "openReleases": "Download from GitHub instead"
   }
 }

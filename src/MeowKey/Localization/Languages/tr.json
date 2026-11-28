@@ -201,6 +201,8 @@
     "camHint": "Selam vermek için el sallayın, okşamak için elinizi havada yavaşça gezdirin, onu kaldırmak için elinizi yukarı kaldırın. Ani ve büyük bir hareket onu korkutabilir.",
     "fearOn": "Ani sesler ve hareketler onu korkutabilir",
     "timidity": "Ne kadar ürkek",
-    "sensesPrivacy": "Ses ve görüntü yalnızca bir an bellekte kalır, asla kaydedilmez veya gönderilmez. Adını tanıyabilmesi için yalnızca adını söylerken sesinizin özellikleri saklanır."
+    "sensesPrivacy": "Ses ve görüntü yalnızca bir an bellekte kalır, asla kaydedilmez veya gönderilmez. Adını tanıyabilmesi için yalnızca adını söylerken sesinizin özellikleri saklanır.",
+    "installFailed": "İndirildi ama kurulum programı başlatılamadı.",
+    "openReleases": "GitHub'dan indir"
   }
 }

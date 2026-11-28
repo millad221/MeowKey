@@ -29,6 +29,19 @@ internal static class Program
             File.WriteAllText(args[1], $"mic {(mic is null ? "none" : "open")} chunks {chunks}; camera {(cam.Failed ? "none" : "open")} frames {frames}");
             return 0;
         }
+        if (args.Length >= 2 && args[0] == "--update-test")
+        {
+            // The whole update path against the real latest release, as if this were version 1.0.0.
+            Updater.PretendVersion = new Version(1, 0, 0);
+            var u = new Updater();
+            u.Check();
+            for (int i = 0; i < 300 && u.State is UpdateState.Idle or UpdateState.Checking; i++) Thread.Sleep(100);
+            if (u.State == UpdateState.Available) u.Download();
+            for (int i = 0; i < 1200 && u.State == UpdateState.Downloading; i++) Thread.Sleep(100);
+            bool started = args.Length >= 3 && args[2] == "install" && u.State == UpdateState.Ready && u.Install();
+            File.WriteAllText(args[1], $"{u.State} latest {u.Latest} started {started} error {u.Error}");
+            return 0;
+        }
         if (args.Length >= 2 && args[0] == "--check-update")
         {
             var u = new Updater();

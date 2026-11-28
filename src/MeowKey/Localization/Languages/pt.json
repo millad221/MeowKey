@@ -201,6 +201,8 @@
     "camHint": "Acene para dizer oi, passe a mão devagar no ar para fazer carinho, levante a mão para erguê-lo. Um movimento grande e repentino pode assustá-lo.",
     "fearOn": "Barulhos e movimentos repentinos podem assustá-lo",
     "timidity": "Quão medroso ele é",
-    "sensesPrivacy": "Som e imagens ficam só um instante na memória e nunca são salvos nem enviados. Só as características da sua voz dizendo o nome dele são guardadas, para que ele o reconheça."
+    "sensesPrivacy": "Som e imagens ficam só um instante na memória e nunca são salvos nem enviados. Só as características da sua voz dizendo o nome dele são guardadas, para que ele o reconheça.",
+    "installFailed": "Baixado, mas não foi possível iniciar o instalador.",
+    "openReleases": "Baixar pelo GitHub"
   }
 }

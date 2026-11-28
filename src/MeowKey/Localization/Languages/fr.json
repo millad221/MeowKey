@@ -201,6 +201,8 @@
     "camHint": "Faites coucou de la main pour dire bonjour, passez lentement la main dans l'air pour le caresser, levez la main pour le soulever. Un grand mouvement brusque peut l'effrayer.",
     "fearOn": "Les bruits et mouvements soudains peuvent l'effrayer",
     "timidity": "À quel point il est craintif",
-    "sensesPrivacy": "Le son et les images ne restent qu'un instant en mémoire et ne sont jamais enregistrés ni envoyés. Seules les caractéristiques de votre voix disant son nom sont gardées, pour qu'il le reconnaisse."
+    "sensesPrivacy": "Le son et les images ne restent qu'un instant en mémoire et ne sont jamais enregistrés ni envoyés. Seules les caractéristiques de votre voix disant son nom sont gardées, pour qu'il le reconnaisse.",
+    "installFailed": "Téléchargé, mais le programme d'installation n'a pas pu démarrer.",
+    "openReleases": "Télécharger depuis GitHub"
   }
 }

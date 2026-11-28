@@ -201,6 +201,8 @@
     "camHint": "Wink zum Hallo sagen, streich langsam durch die Luft, um sie zu streicheln, heb die Hand nach oben, um sie hochzuheben. Eine plötzliche große Bewegung kann sie erschrecken.",
     "fearOn": "Plötzlicher Lärm und plötzliche Bewegungen können sie erschrecken",
     "timidity": "Wie schreckhaft",
-    "sensesPrivacy": "Ton und Bild bleiben nur kurz im Speicher und werden nie gespeichert oder gesendet. Nur die Merkmale deiner Stimme beim Rufen ihres Namens werden behalten, damit sie ihn erkennt."
+    "sensesPrivacy": "Ton und Bild bleiben nur kurz im Speicher und werden nie gespeichert oder gesendet. Nur die Merkmale deiner Stimme beim Rufen ihres Namens werden behalten, damit sie ihn erkennt.",
+    "installFailed": "Heruntergeladen, aber das Installationsprogramm ließ sich nicht starten.",
+    "openReleases": "Stattdessen von GitHub laden"
   }
 }
