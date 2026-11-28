@@ -16,8 +16,8 @@ internal sealed partial class CatApp
 {
     /// <summary>The roaming cat is the same size as at its desk, so getting up doesn't make it shrink.</summary>
     private const float RoamScale = 1f;
-    private const float RoamWidth = 300f, RoamHeight = 270f;
-    private static readonly Vector2 RoamAnchor = new(150f, 258f);
+    private const float RoamWidth = 380f, RoamHeight = 270f;
+    private static readonly Vector2 RoamAnchor = new(190f, 258f);
 
     private bool _roaming;
     private double _lastScan = double.NegativeInfinity;

@@ -2,7 +2,7 @@
 ; Build with:  ./build.ps1 -Installer
 
 #define AppName "MeowKey"
-#define AppVersion "1.2.3"
+#define AppVersion "1.2.4"
 #define AppExe "MeowKey.exe"
 
 [Setup]
