@@ -51,7 +51,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     private bool _fullRate = true;
     private bool _inputThisFrame;
     private bool _petHeld, _petRump;
-    private double _nextTailPetSound;
+    private bool _tailPetHeard;
 
     private readonly bool _forcePerf;
 
@@ -248,21 +248,21 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     {
         _petHeld = held;
         _petRump = held && rump;
-        _nextTailPetSound = 0;
+        _tailPetHeard = false;
         _fullRate = true;
     }
 
     /// <summary>
-    /// Sounds that go with what the cat is doing: a hiss when badly frightened, the happy sound when
-    /// stroked at the base of the tail (now and then while it lasts), then the purr or snore loop.
+    /// Sounds that go with what the cat is doing: a yowl when badly frightened; stroked at the base
+    /// of the tail, its own happy sound once per stroke and nothing else; otherwise the loop.
     /// </summary>
     private void UpdateSounds(double now, LoopSound loop)
     {
         if (_mood.TakeHiss()) _sound.Play("scared");
-        if (_petRump && Petted && now >= _nextTailPetSound)
+        if (_petRump && Petted)
         {
-            _nextTailPetSound = now + 12;
-            _sound.Play("tailpet");
+            if (!_tailPetHeard) _tailPetHeard = _sound.Play("tailpet") || !_sound.Enabled;
+            loop = LoopSound.None;
         }
         _sound.Loop(loop);
     }

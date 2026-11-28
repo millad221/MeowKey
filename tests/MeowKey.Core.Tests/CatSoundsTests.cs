@@ -28,7 +28,7 @@ public class CatSoundsTests
     [Fact]
     public void ClawsOnThePost_TailStroking_HissAndGrowl_AreBuiltIn()
     {
-        foreach (var name in CatSounds.Names.Where(n => n is not ("meow" or "purr" or "snore")))
+        foreach (var name in CatSounds.Names.Where(n => n is not ("meow" or "purr" or "snore" or "play")))
         {
             var wav = CatSounds.Effect(name, 0.8f);
             Assert.NotNull(wav);
@@ -37,6 +37,8 @@ public class CatSoundsTests
             Assert.True(Rms(s) > 500, name);
         }
         Assert.Null(CatSounds.Effect("no-such-sound", 0.8f));
+        // No built-in sound for playing with the rope for now: it stays silent unless the user adds one.
+        Assert.Null(CatSounds.Effect("play", 0.8f));
         Assert.Contains("tailpet", CatSounds.Names);
     }
 
@@ -89,8 +91,8 @@ public class CatSoundsTests
             "meow" => CatSounds.Meow(1f, 0),
             "purr" => CatSounds.Purr(1f),
             "snore" => CatSounds.Snore(1f),
-            _ => CatSounds.Effect(n, 1f)!,
-        }).Select(Level).ToArray();
+            _ => CatSounds.Effect(n, 1f),
+        }).OfType<byte[]>().Select(Level).ToArray();
         Assert.True(levels.Max() - levels.Min() < 4.5, string.Join(", ", levels.Select(l => l.ToString("0.0"))));
     }
 

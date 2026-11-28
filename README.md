@@ -85,6 +85,10 @@ cat's name are kept (in `voice.json`), so that it can recognise it.
 The only network connection is to GitHub, to look for a new version (once a day, can be turned
 off in Settings → General) and to download it when you choose to install it.
 
+## Code signing policy
+
+Release files are built from this repository on GitHub-hosted runners and signed only after a manual approval. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [code signing policy](CODE_SIGNING.md) for what is signed, who approves it, and the privacy policy.
+
 ## Build from source
 
 Requirements: Windows 10/11 x64, [.NET 10 SDK](https://dotnet.microsoft.com/download), and

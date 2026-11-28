@@ -1,0 +1,106 @@
+name: release
+
+# Pushing a version tag (v1.2.3) builds MeowKey on a GitHub-hosted runner, signs it through
+# SignPath once the repository has been set up for it, and publishes the GitHub release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
+  INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check the tag matches the version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path src/MeowKey/MeowKey.csproj -Pattern '<Version>(.+)</Version>').Matches[0].Groups[1].Value
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match version $version" }
+
+      - name: Test
+        run: dotnet test tests/MeowKey.Core.Tests -c Release
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          $env:PATH = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer;$env:PATH"
+          dotnet publish src/MeowKey -c Release -o dist
+
+      - name: Upload the program for signing
+        id: upload-exe
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: MeowKey-exe
+          path: dist/MeowKey.exe
+
+      - name: Sign the program
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          Invoke-WebRequest $env:INNO_URL -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:INNO_SHA256) { throw 'Inno Setup download does not match its checksum' }
+          Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS', "/DIR=$env:RUNNER_TEMP\inno" -Wait
+
+      - name: Build the installer
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP\inno\ISCC.exe" /Q installer/MeowKey.iss'
+
+      - name: Upload the installer for signing
+        id: upload-setup
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: MeowKey-Setup
+          path: dist/MeowKey-Setup.exe
+
+      - name: Sign the installer
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $notes = ".github/release-notes/$tag.md"
+          $text = if (Test-Path $notes) { Get-Content $notes -Raw } else { "MeowKey $tag" }
+          $hash = (Get-FileHash dist/MeowKey-Setup.exe -Algorithm SHA256).Hash
+          $text += "`n`nBuilt from this repository by the [release workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}). See the [code signing policy](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING.md).`n`n| File | SHA-256 |`n|---|---|`n| MeowKey-Setup.exe | ``$hash`` |`n"
+          $text | Out-File -Encoding utf8 release-notes.md
+          gh release create $tag dist/MeowKey-Setup.exe --title "MeowKey $($tag.TrimStart('v'))" --notes-file release-notes.md
