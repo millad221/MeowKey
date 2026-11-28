@@ -7,7 +7,6 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <OptimizationPreference>Speed</OptimizationPreference>
@@ -17,9 +16,15 @@
     <!-- SharpGen.Runtime (Vortice) reports IL2104; verified harmless under NativeAOT in spike -->
     <NoWarn>$(NoWarn);IL2104</NoWarn>
     <AssemblyName>MeowKey</AssemblyName>
-    <ApplicationIcon>..\..\assets\meowkey.ico</ApplicationIcon>
-    <Version>1.5.2</Version>
+    <Version>1.5.3</Version>
     <Product>MeowKey</Product>
+    <Company>MeowKey</Company>
+    <Description>MeowKey - a desktop cat that keeps you company while you type</Description>
+    <Copyright>Copyright (C) 2026 MeowKey contributors. Free software under the GPL-3.0.</Copyright>
+    <!-- Version info, icon and manifest are written by Win32Resources.targets. -->
+    <MeowKeyIcon>$(MSBuildProjectDirectory)\..\..\assets\meowkey.ico</MeowKeyIcon>
+    <MeowKeyManifest>$(MSBuildProjectDirectory)\app.manifest</MeowKeyManifest>
+    <Win32Resource>$(BaseIntermediateOutputPath)meowkey.$(Version).res</Win32Resource>
   </PropertyGroup>
 
   <ItemGroup>
@@ -35,5 +40,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Localization\Languages\*.json" LogicalName="lang.%(Filename).json" />
   </ItemGroup>
+
+  <Import Project="Win32Resources.targets" />
 
 </Project>

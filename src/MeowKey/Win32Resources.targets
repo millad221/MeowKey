@@ -1,0 +1,128 @@
+<Project>
+  <!--
+    Builds the exe's Windows resources (version information, icon, manifest) ourselves. The SDK's
+    own version block names the file "MeowKey.dll" (the managed assembly), which a native exe then
+    carries as its original file name; this one names it MeowKey.exe and fills in every field.
+  -->
+  <UsingTask TaskName="WriteWin32Resources" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <OutputFile ParameterType="System.String" Required="true" />
+      <IconFile ParameterType="System.String" Required="true" />
+      <ManifestFile ParameterType="System.String" Required="true" />
+      <Version ParameterType="System.String" Required="true" />
+      <FileName ParameterType="System.String" Required="true" />
+      <Product ParameterType="System.String" Required="true" />
+      <Description ParameterType="System.String" Required="true" />
+      <Company ParameterType="System.String" Required="true" />
+      <Copyright ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        void Pad(Stream s) { while (s.Length % 4 != 0) s.WriteByte(0); }
+
+        // One node of a VERSIONINFO tree: length, value length, type, key, value, children.
+        byte[] Node(string key, byte[] value, int valueLength, int type, params byte[][] children)
+        {
+            var ms = new MemoryStream();
+            var w = new BinaryWriter(ms);
+            w.Write((ushort)0);
+            w.Write((ushort)valueLength);
+            w.Write((ushort)type);
+            w.Write(Encoding.Unicode.GetBytes(key + "\0"));
+            Pad(ms);
+            if (value != null) w.Write(value);
+            foreach (var c in children) { Pad(ms); w.Write(c); }
+            var bytes = ms.ToArray();
+            bytes[0] = (byte)(bytes.Length & 0xFF);
+            bytes[1] = (byte)(bytes.Length >> 8);
+            return bytes;
+        }
+
+        byte[] Text(string key, string text) =>
+            Node(key, Encoding.Unicode.GetBytes(text + "\0"), text.Length + 1, 1);
+
+        var parts = new List<ushort>();
+        foreach (var p in Version.Split('-', '+')[0].Split('.')) parts.Add(ushort.Parse(p));
+        while (parts.Count < 4) parts.Add(0);
+        string dotted = string.Join(".", parts);
+
+        var fixedInfo = new MemoryStream();
+        var fw = new BinaryWriter(fixedInfo);
+        fw.Write(0xFEEF04BDu);
+        fw.Write(0x00010000u);
+        fw.Write((uint)(parts[0] << 16 | parts[1])); fw.Write((uint)(parts[2] << 16 | parts[3]));
+        fw.Write((uint)(parts[0] << 16 | parts[1])); fw.Write((uint)(parts[2] << 16 | parts[3]));
+        fw.Write(0x3Fu); fw.Write(0u);
+        fw.Write(0x00040004u);   // VOS_NT_WINDOWS32
+        fw.Write(1u);            // VFT_APP
+        fw.Write(0u); fw.Write(0u); fw.Write(0u);
+
+        var strings = Node("040904b0", null, 0, 1,
+            Text("CompanyName", Company),
+            Text("FileDescription", Description),
+            Text("FileVersion", dotted),
+            Text("InternalName", Path.GetFileNameWithoutExtension(FileName)),
+            Text("LegalCopyright", Copyright),
+            Text("OriginalFilename", FileName),
+            Text("ProductName", Product),
+            Text("ProductVersion", dotted));
+        var version = Node("VS_VERSION_INFO", fixedInfo.ToArray(), 52, 0,
+            Node("StringFileInfo", null, 0, 1, strings),
+            Node("VarFileInfo", null, 0, 1, Node("Translation", new byte[] { 0x09, 0x04, 0xB0, 0x04 }, 4, 0)));
+
+        var res = new MemoryStream();
+        var rw = new BinaryWriter(res);
+        void Entry(ushort type, ushort id, ushort flags, byte[] data)
+        {
+            rw.Write(data.Length);
+            rw.Write(32);
+            rw.Write((ushort)0xFFFF); rw.Write(type);
+            rw.Write((ushort)0xFFFF); rw.Write(id);
+            rw.Write(0u);
+            rw.Write(flags);
+            rw.Write((ushort)(type == 0 ? 0 : 0x0409));
+            rw.Write(0u);
+            rw.Write(0u);
+            rw.Write(data);
+            Pad(res);
+        }
+        Entry(0, 0, 0, new byte[0]);
+
+        // The icon: every image of the .ico as its own RT_ICON, then the group that lists them.
+        var ico = File.ReadAllBytes(IconFile);
+        int count = BitConverter.ToUInt16(ico, 4);
+        var group = new MemoryStream();
+        var gw = new BinaryWriter(group);
+        gw.Write((ushort)0); gw.Write((ushort)1); gw.Write((ushort)count);
+        for (int i = 0; i < count; i++)
+        {
+            int e = 6 + 16 * i;
+            int size = BitConverter.ToInt32(ico, e + 8), offset = BitConverter.ToInt32(ico, e + 12);
+            var image = new byte[size];
+            Array.Copy(ico, offset, image, 0, size);
+            Entry(3, (ushort)(i + 1), 0x1010, image);
+            gw.Write(ico, e, 12);
+            gw.Write((ushort)(i + 1));
+        }
+        Entry(14, 32512, 0x1030, group.ToArray());
+        Entry(16, 1, 0x0030, version);
+        Entry(24, 1, 0x0030, File.ReadAllBytes(ManifestFile));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(OutputFile));
+        File.WriteAllBytes(OutputFile, res.ToArray());
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="MeowKeyWin32Resources" BeforeTargets="CoreCompile"
+          Inputs="$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(MeowKeyIcon);$(MeowKeyManifest)"
+          Outputs="$(Win32Resource)">
+    <WriteWin32Resources OutputFile="$(Win32Resource)" IconFile="$(MeowKeyIcon)" ManifestFile="$(MeowKeyManifest)"
+                         Version="$(Version)" FileName="$(AssemblyName).exe" Product="$(Product)" Description="$(Description)"
+                         Company="$(Company)" Copyright="$(Copyright)" />
+  </Target>
+</Project>

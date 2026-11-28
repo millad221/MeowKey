@@ -2,7 +2,7 @@
 ; Build with:  ./build.ps1 -Installer
 
 #define AppName "MeowKey"
-#define AppVersion "1.5.2"
+#define AppVersion "1.5.3"
 #define AppExe "MeowKey.exe"
 
 [Setup]
@@ -11,6 +11,16 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppName}
+AppPublisherURL=https://github.com/millad221/MeowKey
+AppSupportURL=https://github.com/millad221/MeowKey/issues
+AppUpdatesURL=https://github.com/millad221/MeowKey/releases
+AppCopyright=Copyright (C) 2026 MeowKey contributors. Free software under the GPL-3.0.
+VersionInfoVersion={#AppVersion}
+VersionInfoCompany={#AppName}
+VersionInfoDescription={#AppName} Setup
+VersionInfoProductName={#AppName}
+VersionInfoProductVersion={#AppVersion}
+VersionInfoCopyright=Copyright (C) 2026 MeowKey contributors
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
