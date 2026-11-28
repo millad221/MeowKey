@@ -175,8 +175,61 @@ public class RoamTests
         Assert.Equal(RoamState.Lie, r.State);
         Assert.True(r.Pose.Lie > 0.9f);
         Assert.True(r.Pose.Front < 0.1f);
-        Run(r, 1f);
+        // A real nap ends in a stretch: front legs out first, then a hind leg, then it sits.
+        Run(r, 0.1f);
+        Assert.Equal(RoamState.Stretch, r.State);
+        float bow = 0f, hind = 0f;
+        for (int i = 0; i < (int)(RoamRig.StretchTime * 120); i++)
+        {
+            r.Update(Dt, Unit, default);
+            bow = MathF.Max(bow, r.Pose.Bow);
+            hind = MathF.Max(hind, r.Pose.HindStretch);
+        }
+        Assert.True(bow > 0.8f && hind > 0.7f, $"bow {bow}, hind {hind}");
+        Run(r, 0.2f);
         Assert.Equal(RoamState.Sit, r.State);
+    }
+
+    [Fact]
+    public void Busy_StopsAWalk_AndSitsToWash()
+    {
+        var r = Landed();
+        Run(r, 1f, Chase(new Vector2(1400, 800)));
+        Assert.Equal(RoamState.Walk, r.State);
+        Run(r, 1.5f, new RoamSenses { Busy = true, Lick = true });
+        Assert.Equal(RoamState.Sit, r.State);
+        Assert.True(r.Pose.Lick > 0.8f && r.Pose.Front < 0.1f);
+    }
+
+    [Fact]
+    public void PlaysWithTheRope_SittingUp_ThenOnItsBack()
+    {
+        var r = Landed();
+        Run(r, 1.5f, new RoamSenses { Act = RoamAct.Play, FaceX = 600 });
+        Assert.True(r.Pose.Front > 0.9f, "bats at it sitting up, facing you");
+        Run(r, 2f, new RoamSenses { Act = RoamAct.Play, PlayLie = true, FaceX = 600 });
+        Assert.True(r.Pose.Roll > 0.9f && r.Pose.Front < 0.1f, "then rolls onto its back");
+        var f = RoamFigure.Side(r.Pose, 1f);
+        Assert.True(f.FrontNear.Paw.Y < -60f && f.HindNear.Paw.Y < -60f, "all four paws in the air");
+    }
+
+    [Fact]
+    public void Eating_PutsTheMuzzleDownAtBowlHeight()
+    {
+        var f = RoamFigure.Side(new RoamPose { Face = 1f, Dip = 1f }, 1f);
+        // The chin (head pivot) comes down to the rim of a bowl (about 30 units high).
+        Assert.InRange(f.Neck.Y * RoamFigure.SideScale, -45f, -10f);
+    }
+
+    [Fact]
+    public void BaseOfTheTail_IsForStroking_FromEitherView()
+    {
+        var side = new RoamPose { Face = 1f, Sit = 0f };
+        var f = RoamFigure.Side(side, 1f);
+        Assert.Equal(HitPart.Rump, RoamFigure.HitTest(f.TailBase * RoamFigure.SideScale, side, 1f));
+        Assert.Equal(HitPart.Body, RoamFigure.HitTest(f.Torso * RoamFigure.SideScale, side, 1f));
+        var front = new RoamPose { Front = 1f, Face = 1f };
+        Assert.Equal(HitPart.Rump, RoamFigure.HitTest(new Vector2(44f, -30f), front, 1f));
     }
 
     [Fact]

@@ -12,7 +12,7 @@ internal sealed partial class CatRenderer
 {
     private const float SideLookShift = 1.5f;
 
-    private ID2D1Geometry _sideTorso = null!, _sideHatches = null!;
+    private ID2D1Geometry _sideTorso = null!, _sideHatches = null!, _sideBristle = null!;
     private List<(ID2D1Geometry g, Mark m)> _sideMarks = null!;
     private RgbaColor _farLeg;
 
@@ -21,6 +21,7 @@ internal sealed partial class CatRenderer
         float fur = _look.Hairless ? 0f : Math.Clamp(_look.FurLength, 0f, 1f);
         _sideTorso = Geo(RoamFigure.TorsoPath(fur));
         _sideHatches = Geo(RoamFigure.TorsoHatches());
+        _sideBristle = Geo(RoamFigure.TorsoBristle());
         _sideMarks = CoatPattern.SideMarks(_look, _marks).Select(m => (Geo(m.Path), m)).ToList();
         _farLeg = _darkCat ? baseColor.Mix(new RgbaColor(1, 1, 1), 0.1f) : baseColor.Darker(0.12f);
     }
@@ -73,9 +74,13 @@ internal sealed partial class CatRenderer
         var pose = cat;
         pose.BodyLean *= 0.4f;
         pose.BodyShift = Vector2.Zero;
-        // Carried: the body hangs a little longer under the head.
+        // Carried: the body hangs a little longer under the head. Straining in the litter box:
+        // hunched a little lower, with a tremble.
+        float strain = rp.Strain;
         var catWorld = Matrix3x2.CreateTranslation(-RoamFigure.FrontFeet)
-                     * Matrix3x2.CreateScale(1f, 1f + 0.08f * rp.Held, new Vector2(0f, -150f)) * w;
+                     * Matrix3x2.CreateScale(1f, 1f + 0.08f * rp.Held, new Vector2(0f, -150f))
+                     * Matrix3x2.CreateScale(1f + 0.03f * strain, 1f - 0.07f * strain, Vector2.Zero)
+                     * Matrix3x2.CreateTranslation(0.9f * strain * MathF.Sin(rp.Chew * 47f), 0f) * w;
 
         float held = rp.Held;
         void Arm(float sd, in CatPose pose, bool overFace = false)
@@ -117,8 +122,16 @@ internal sealed partial class CatRenderer
         DrawSideLeg(f.FrontFar, true, w);
 
         float b = cat.Breath;
-        ctx.Transform = Matrix3x2.CreateScale(f.TorsoScale * new Vector2(1f + 0.01f * b, 1f + 0.03f * b))
-                      * Matrix3x2.CreateRotation(f.TorsoAngle) * Matrix3x2.CreateTranslation(f.Torso) * w;
+        var torsoM = Matrix3x2.CreateScale(f.TorsoScale * new Vector2(1f + 0.01f * b, 1f + 0.03f * b))
+                   * Matrix3x2.CreateRotation(f.TorsoAngle) * Matrix3x2.CreateTranslation(f.Torso) * w;
+        // Frightened: hackles up along the back.
+        if (cat.TailPuff > 0.03f && !_look.Hairless)
+        {
+            float k = Math.Clamp(cat.TailPuff, 0f, 1f);
+            ctx.Transform = Matrix3x2.CreateScale(0.92f + 0.1f * k, 0.9f + 0.14f * k, new Vector2(0f, 8f)) * torsoM;
+            ctx.FillGeometry(_sideBristle, B(Slot(_marks.BaseSlot), Math.Clamp(k * 1.6f, 0f, 1f)));
+        }
+        ctx.Transform = torsoM;
         Part(_sideTorso, _marks.BaseSlot, _sideMarks);
         ctx.FillGeometry(_sideHatches, B(_hatch));
 
@@ -131,7 +144,11 @@ internal sealed partial class CatRenderer
         head.BodyShift = Vector2.Zero;
         // Walking it looks where it goes; sitting it turns its head toward you or the pointer.
         float look = SideLookShift + (cat.HeadLook.X * MathF.Sign(sx) * 0.8f - SideLookShift) * rp.Sit;
-        head.HeadLook = new Vector2(look, cat.HeadLook.Y * (0.5f + 0.5f * rp.Sit));
+        // Washing its flank it looks back over its body; on its back it watches its paws.
+        float lick = rp.Lick * rp.Sit;
+        look += (-SideLookShift * 1.1f - look) * lick;
+        float lookY = cat.HeadLook.Y * (0.5f + 0.5f * rp.Sit) + 0.7f * lick - 0.5f * rp.Roll;
+        head.HeadLook = new Vector2(look, lookY);
         head.HeadOffset = new Vector2(0f, cat.HeadOffset.Y * 0.5f);
         head.HeadTilt = cat.HeadTilt * 0.5f + f.HeadTilt;
         var s = _shapes;

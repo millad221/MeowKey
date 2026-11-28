@@ -25,6 +25,8 @@ internal sealed class CareArt : IDisposable
     private static readonly RgbaColor Kibble = RgbaColor.FromHex("#B9773F"), Kibble2 = RgbaColor.FromHex("#8F5528");
     private static readonly RgbaColor Water = RgbaColor.FromHex("#8FD3FF"), Tray = RgbaColor.FromHex("#8FA7BD");
     private static readonly RgbaColor Sand = RgbaColor.FromHex("#EBDAB0"), Lump = RgbaColor.FromHex("#9C7A55");
+    private static readonly RgbaColor Wet = RgbaColor.FromHex("#C9B079"), Dropping = RgbaColor.FromHex("#6E4A2C");
+    private static readonly RgbaColor Stink = RgbaColor.FromHex("#9DB36B");
     private static readonly RgbaColor White = new(1f, 1f, 1f);
 
     private readonly ID2D1DeviceContext _ctx;
@@ -52,8 +54,12 @@ internal sealed class CareArt : IDisposable
 
     /// <param name="world">Item units (bottom centre at the origin) → pixels.</param>
     /// <param name="play">Seconds into a play session with the rope (it swings and wiggles); 0 = still.</param>
-    public void DrawItem(ItemKind kind, float level, Matrix3x2 world, bool hover = false, float play = 0f)
+    /// <param name="pee">Wet clumps in the litter box.</param>
+    /// <param name="poop">Droppings in the litter box.</param>
+    public void DrawItem(ItemKind kind, float level, Matrix3x2 world, bool hover = false, float play = 0f, int pee = 0, int poop = 0)
     {
+        _pee = pee;
+        _poop = poop;
         _ctx.Transform = world;
         _ctx.FillEllipse(new Ellipse(new Vector2(0, -1), kind is ItemKind.Litter ? 60f : kind == ItemKind.Scratcher ? 52f : 46f, 5f),
                          B(new RgbaColor(0, 0, 0), 0.14f));
@@ -65,6 +71,8 @@ internal sealed class CareArt : IDisposable
             default: DrawBowl(kind, level, hover); break;
         }
     }
+
+    private int _pee, _poop;
 
     /// <summary>A knotted hemp rope lying on the ground; batted about, it wiggles and jumps.</summary>
     private void DrawRope(float play, bool hover)
@@ -78,6 +86,32 @@ internal sealed class CareArt : IDisposable
             float x = -46f + 92f * i / (pts.Length - 1);
             pts[i] = new Vector2(x, -9f - lift * MathF.Sin(MathF.PI * i / (pts.Length - 1)) + amp * MathF.Sin(x * 0.09f + play * 7f));
         }
+        RopeStrands(pts, col);
+    }
+
+    /// <summary>The rope clutched between the front and hind paws of a cat playing on its back (cat units).</summary>
+    public void DrawRopeHeld(Vector2 front, Vector2 hind, float t, Matrix3x2 world)
+    {
+        _ctx.Transform = world;
+        var along = front - hind;
+        float len = along.Length();
+        var dir = len > 1f ? along / len : Vector2.UnitX;
+        var normal = new Vector2(-dir.Y, dir.X);
+        // Longer than the gap between the paws: an end sticks out past each.
+        var a = hind - dir * 24f;
+        var pts = new Vector2[11];
+        float total = len + 50f;
+        for (int i = 0; i < pts.Length; i++)
+        {
+            float u = i / (pts.Length - 1f);
+            float wave = 5f * MathF.Sin(u * 7f + t * 9f) * MathF.Sin(MathF.PI * u);
+            pts[i] = a + dir * (total * u) + normal * wave;
+        }
+        RopeStrands(pts, Rope);
+    }
+
+    private void RopeStrands(Vector2[] pts, RgbaColor col)
+    {
         using (var g = D2DPath.ToGeometry(_factory, PathData.SmoothOpen(pts), filled: false))
         using (var round = _factory.CreateStrokeStyle(new StrokeStyleProperties1 { StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round }, Array.Empty<float>()))
         {
@@ -135,21 +169,15 @@ internal sealed class CareArt : IDisposable
                 float y = -31f - 8f * l * MathF.Sin(MathF.PI * (x + 28f) / 56f) + (i % 3) * 1.5f;
                 _ctx.FillEllipse(new Ellipse(new Vector2(x, y), 5.2f, 3.8f), B(i % 2 == 0 ? Kibble : Kibble2));
             }
-            // A little fish on the front.
-            var fish = new PathData().MoveTo(new(-10, -15)).CubicTo(new(-4, -22), new(6, -22), new(10, -15))
-                .CubicTo(new(6, -8), new(-4, -8), new(-10, -15)).Close()
-                .Append(new PathData().MoveTo(new(9, -15)).LineTo(new(16, -20)).LineTo(new(16, -10)).Close());
-            Fill(fish, White, 0.75f);
         }
         else if (l > 0.05f)
         {
             float ry = 5.5f * MathF.Sqrt(l), rx = 36f * (0.75f + 0.25f * l);
             _ctx.FillEllipse(new Ellipse(new Vector2(0, -30 + 2.5f * (1 - l)), rx, ry), B(Water));
             _ctx.FillEllipse(new Ellipse(new Vector2(-12, -31 + 2.5f * (1 - l)), rx * 0.3f, ry * 0.3f), B(White, 0.7f));
-            var drop = new PathData().MoveTo(new(0, -24)).CubicTo(new(4, -18), new(7, -14), new(7, -11))
-                .CubicTo(new(7, -6), new(-7, -6), new(-7, -11)).CubicTo(new(-7, -14), new(-4, -18), new(0, -24)).Close();
-            Fill(drop, White, 0.75f);
         }
+        // A little fish (or a drop) on the front.
+        BowlBadge(kind);
     }
 
     private void DrawLitter(float level, Matrix3x2 world, bool hover)
@@ -158,10 +186,95 @@ internal sealed class CareArt : IDisposable
         // Back wall, then the sand, then the front wall.
         Fill(Rounded(-58, -44, 58, -16, 8), tray.Darker(0.12f));
         _ctx.FillEllipse(new Ellipse(new Vector2(0, -30), 50f, 9f), B(Sand));
-        int lumps = (int)MathF.Round((1f - Math.Clamp(level, 0f, 1f)) * 4f);
-        for (int i = 0; i < lumps; i++)
-            _ctx.FillEllipse(new Ellipse(new Vector2(-30 + i * 19, -31 + (i % 2) * 3), 5f, 3f), B(Lump));
+        if (_pee + _poop > 0)
+        {
+            // What the cat left: darker wet clumps, and droppings it didn't quite bury.
+            for (int i = 0; i < Math.Min(_pee, 4); i++)
+            {
+                var c = new Vector2(-28f + i * 17f, -31f + (i % 2) * 3f);
+                _ctx.FillEllipse(new Ellipse(c, 8f, 3.6f), B(Wet));
+                _ctx.FillEllipse(new Ellipse(c + new Vector2(-1f, -0.6f), 5f, 2f), B(Wet.Darker(0.12f)));
+            }
+            for (int i = 0; i < Math.Min(_poop, 3); i++)
+            {
+                var c = new Vector2(22f - i * 20f, -32f + (i % 2) * 2.5f);
+                _ctx.FillEllipse(new Ellipse(c + new Vector2(-4f, 0.5f), 4.6f, 2.6f), B(Dropping));
+                _ctx.FillEllipse(new Ellipse(c + new Vector2(3.5f, 0f), 4.2f, 2.4f), B(Dropping.Darker(0.1f)));
+                _ctx.FillEllipse(new Ellipse(c + new Vector2(0f, -2f), 3.6f, 2.2f), B(Dropping));
+            }
+        }
+        else
+        {
+            int lumps = (int)MathF.Round((1f - Math.Clamp(level, 0f, 1f)) * 4f);
+            for (int i = 0; i < lumps; i++)
+                _ctx.FillEllipse(new Ellipse(new Vector2(-30 + i * 19, -31 + (i % 2) * 3), 5f, 3f), B(Lump));
+        }
         DrawLitterFront(world, hover);
+    }
+
+    /// <summary>Wavy lines rising from the litter box after the cat has done its business (cat units).</summary>
+    public void DrawStink(Vector2 at, float t, float alpha, Matrix3x2 world)
+    {
+        if (alpha <= 0.01f) return;
+        _ctx.Transform = world;
+        using var round = _factory.CreateStrokeStyle(new StrokeStyleProperties1 { StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round }, Array.Empty<float>());
+        for (int k = 0; k < 3; k++)
+        {
+            float rise = (t * 14f + k * 11f) % 33f;
+            float a = alpha * MathF.Sin(MathF.PI * rise / 33f);
+            var pts = new Vector2[6];
+            for (int i = 0; i < pts.Length; i++)
+                pts[i] = at + new Vector2((k - 1) * 11f + 3.5f * MathF.Sin(i * 1.3f + t * 4f + k), -rise - i * 5f);
+            using var g = D2DPath.ToGeometry(_factory, PathData.SmoothOpen(pts), filled: false);
+            _ctx.DrawGeometry(g, B(Stink, a), 2.6f, round);
+        }
+    }
+
+    /// <summary>Litter grains kicked up while the cat digs (cat units).</summary>
+    public void DrawGrains(IEnumerable<(Vector2 at, float alpha)> grains, Matrix3x2 world)
+    {
+        _ctx.Transform = world;
+        foreach (var (at, alpha) in grains)
+            _ctx.FillEllipse(new Ellipse(at, 2.2f, 1.8f), B(Sand.Darker(0.08f), alpha));
+    }
+
+    /// <summary>
+    /// The front of a bowl, drawn again over a cat eating or drinking so that its muzzle is down
+    /// inside the bowl rather than floating above it.
+    /// </summary>
+    public void DrawBowlFront(ItemKind kind, Matrix3x2 world)
+    {
+        _ctx.Transform = world;
+        var body = kind == ItemKind.Food ? FoodBowl : WaterBowl;
+        var front = new PathData().MoveTo(new(-44, -30))
+            .CubicTo(new(-42, -12), new(-34, -1), new(-24, -1)).LineTo(new(24, -1))
+            .CubicTo(new(34, -1), new(42, -12), new(44, -30))
+            .CubicTo(new(44, -25), new(24, -21), new(0, -21))
+            .CubicTo(new(-24, -21), new(-44, -25), new(-44, -30)).Close();
+        Fill(front, body);
+        var lip = new PathData().MoveTo(new(-44, -30)).CubicTo(new(-44, -25), new(-24, -21), new(0, -21))
+            .CubicTo(new(24, -21), new(44, -25), new(44, -30))
+            .CubicTo(new(38, -27), new(22, -24.5f), new(0, -24.5f))
+            .CubicTo(new(-22, -24.5f), new(-38, -27), new(-44, -30)).Close();
+        Fill(lip, body.Mix(White, 0.25f));
+        BowlBadge(kind);
+    }
+
+    private void BowlBadge(ItemKind kind)
+    {
+        if (kind == ItemKind.Food)
+        {
+            var fish = new PathData().MoveTo(new(-10, -15)).CubicTo(new(-4, -22), new(6, -22), new(10, -15))
+                .CubicTo(new(6, -8), new(-4, -8), new(-10, -15)).Close()
+                .Append(new PathData().MoveTo(new(9, -15)).LineTo(new(16, -20)).LineTo(new(16, -10)).Close());
+            Fill(fish, White, 0.75f);
+        }
+        else
+        {
+            var drop = new PathData().MoveTo(new(0, -24)).CubicTo(new(4, -18), new(7, -14), new(7, -11))
+                .CubicTo(new(7, -6), new(-7, -6), new(-7, -11)).CubicTo(new(-7, -14), new(-4, -18), new(0, -24)).Close();
+            Fill(drop, White, 0.75f);
+        }
     }
 
     /// <summary>The litter box's front wall; drawn again over a cat sitting in the box.</summary>

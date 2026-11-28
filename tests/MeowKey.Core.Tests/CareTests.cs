@@ -40,6 +40,17 @@ public class CareTests
     }
 
     [Fact]
+    public void LitterBoxVisits_AreRememberedInTheSettings()
+    {
+        var s = new MeowKey.Core.Settings.AppSettings();
+        s.Items.Add(new CareItem { Kind = ItemKind.Litter, Level = 0.3f, Pee = 2, Poop = 1 });
+        var json = System.Text.Json.JsonSerializer.Serialize(s, MeowKey.Core.Settings.SettingsJsonContext.Default.AppSettings);
+        var back = System.Text.Json.JsonSerializer.Deserialize(json, MeowKey.Core.Settings.SettingsJsonContext.Default.AppSettings)!;
+        Assert.Equal(2, back.Items[0].Pee);
+        Assert.Equal(1, back.Items[0].Poop);
+    }
+
+    [Fact]
     public void OldSettings_WithFourNeeds_GrowToAll()
     {
         var s = new MeowKey.Core.Settings.AppSettings { NeedLevels = [0.1f, 0.2f, 0.3f, 0.4f] };

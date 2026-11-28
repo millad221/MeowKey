@@ -28,7 +28,7 @@ internal sealed partial class CatRenderer : IDisposable
     private readonly List<IDisposable> _res = new();
     private readonly List<Mark> _frameMarks = new();
 
-    private ID2D1Geometry _body = null!, _belly = null!, _hatches = null!, _head = null!, _muzzle = null!;
+    private ID2D1Geometry _body = null!, _belly = null!, _hatches = null!, _head = null!, _muzzle = null!, _bristle = null!;
     private ID2D1Geometry _earL = null!, _earR = null!, _earInL = null!, _earInR = null!;
     private ID2D1Geometry _tufts = null!, _wrinkles = null!, _foldLines = null!;
     private ID2D1Geometry _nose = null!, _mouth = null!, _whiskers = null!;
@@ -81,6 +81,7 @@ internal sealed partial class CatRenderer : IDisposable
         _body = Geo(s.Body);
         _belly = Geo(s.Belly);
         _hatches = Geo(s.Hatches);
+        _bristle = Geo(s.Bristle);
         _head = Geo(s.Head);
         _muzzle = Geo(s.Muzzle);
         _earL = Geo(s.EarLeft);
@@ -258,6 +259,14 @@ internal sealed partial class CatRenderer : IDisposable
         DrawTail(pose, Matrix3x2.CreateTranslation(s.TailBase) * LeanMatrix(pose) * world);
 
         ctx.Transform = BodyMatrix(pose, world);
+        // Frightened: the fur along the sides and shoulders stands on end.
+        if (pose.TailPuff > 0.03f && !_look.Hairless)
+        {
+            float k = Math.Clamp(pose.TailPuff, 0f, 1f);
+            ctx.Transform = Matrix3x2.CreateScale(0.93f + 0.09f * k, 0.97f + 0.04f * k, s.BodyCenter) * BodyMatrix(pose, world);
+            ctx.FillGeometry(_bristle, B(Slot(_marks.BaseSlot), Math.Clamp(k * 1.6f, 0f, 1f)));
+            ctx.Transform = BodyMatrix(pose, world);
+        }
         // Flat: one plain silhouette, no shading; a few tapered fur strokes hint at the legs.
         Part(_body, _marks.BaseSlot, _bodyMarks);
         if (_marks.ShowBelly) ctx.FillGeometry(_belly, B(Slot(_marks.BellySlot)));
@@ -269,8 +278,10 @@ internal sealed partial class CatRenderer : IDisposable
         if (_look.TailLength < 0.1f) return;
         var ctx = _gpu.Ctx;
         ctx.Transform = transform;
-        float fluff = (_look.Hairless ? 0.55f : 0.95f * _look.TailFluff * (1f + 0.15f * _look.FurLength)) * (1f + 0.55f * pose.TailPuff);
-        using var tail = D2DPath.ToGeometry(_gpu.Factory, pose.Tail.BuildOutline(fluff, _look.TailLength));
+        // Frightened: a bottle-brush tail, twice as thick and ragged.
+        float puff = Math.Clamp(pose.TailPuff, 0f, 1f);
+        float fluff = (_look.Hairless ? 0.55f : 0.95f * _look.TailFluff * (1f + 0.15f * _look.FurLength)) * (1f + (_look.Hairless ? 0.3f : 0.8f) * puff);
+        using var tail = D2DPath.ToGeometry(_gpu.Factory, pose.Tail.BuildOutline(fluff, _look.TailLength, _look.Hairless ? 0f : puff));
         ctx.FillGeometry(tail, B(Slot(_marks.TailSlot)));
         CoatPattern.TailMarks(_marks, pose.Tail.Points[..pose.Tail.VisiblePoints(_look.TailLength)], _frameMarks);
         FrameMarks(tail);

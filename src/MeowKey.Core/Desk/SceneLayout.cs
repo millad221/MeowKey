@@ -3,7 +3,7 @@ using MeowKey.Core.Cat;
 
 namespace MeowKey.Core.Desk;
 
-public enum HitPart : byte { None, Head, Body }
+public enum HitPart : byte { None, Head, Body, Rump }
 
 public readonly record struct RectF(float X, float Y, float W, float H)
 {
@@ -136,7 +136,8 @@ public sealed class SceneLayout
         if (hd.LengthSquared() <= 1f) return HitPart.Head;
 
         var bd = (p - (CatOffset + new Vector2(128f, 180f))) / new Vector2(56f, 62f);
-        if (bd.LengthSquared() <= 1f) return HitPart.Body;
+        // The haunches either side, low down, where the tail starts.
+        if (bd.LengthSquared() <= 1f) return bd.Y > 0.2f && MathF.Abs(bd.X) > 0.45f ? HitPart.Rump : HitPart.Body;
         if (Desk.Contains(p)) return HitPart.Body;
         return HitPart.None;
     }

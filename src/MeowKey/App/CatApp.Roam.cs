@@ -183,7 +183,8 @@ internal sealed partial class CatApp
         _inputThisFrame = false;
         _keysThisFrame = _clicksThisFrame = 0;
         if (_mood.TakeMeow()) _sound.Meow();
-        _sound.Loop(_mood.IsPurring ? LoopSound.Purr : _mood.IsSnoring ? LoopSound.Snore : LoopSound.None);
+        UpdateSounds(now, _act == RoamAct.Scratch ? LoopSound.Scratch
+                        : _mood.IsPurring ? LoopSound.Purr : _mood.IsSnoring ? LoopSound.Snore : LoopSound.None);
         var mood = _mood.Output;
         var senses = new RoamSenses
         {
@@ -198,6 +199,9 @@ internal sealed partial class CatApp
             // Turns to face you to wash, wave or swat, so the paw can be seen.
             FaceViewer = mood.Paw is not null,
             Fear = mood.Fear,
+            // Washing its body: side-on, head turned back to the flank.
+            Lick = mood.LickBody > 0.5f,
+            RumpPet = _petRump && Petted,
         };
         if (_wish == Core.Care.Need.Love && _errand is null && !_goingHome)
         {
@@ -206,7 +210,10 @@ internal sealed partial class CatApp
             senses.CursorMoved = true;
         }
         ErrandSenses(ref senses, dt);
-        _cat.Apply(ActMood(mood with { KneadBlend = 0f, StretchBlend = 0f }, (float)now));
+        var shown = mood with { KneadBlend = 0f, StretchBlend = 0f };
+        // Stroked at the base of the tail: tail straight up, eyes closed with pleasure.
+        if (_petRump && Petted) shown = shown with { TailBase = -0.95f, TailCurl = -0.1f, TailSway = 0.4f, Happy = 1f, LidFloor = 1f };
+        _cat.Apply(ActMood(shown, (float)now));
         _roam.Update(dt, ppu, senses);
         var rp = _roam.Pose;
         var pawMood = _act == RoamAct.Play ? ActMood(mood, (float)now).Paw : _act == RoamAct.None ? mood.Paw : null;
@@ -241,7 +248,10 @@ internal sealed partial class CatApp
         ctx.BeginDraw();
         ClearTarget();
         _scene.Cat.DrawRoam(_cat.Pose, rp, world, _cat.Particles, _paws);
+        DrawActProps(rp, ppu, (float)now, world);
         if (rp.Litter > 0.3f) _careArt.DrawLitterFront(world);
+        if (_grains.Count > 0) _careArt.DrawGrains(_grains.Select(g => (g.At, Math.Clamp(1f - g.Age / 0.9f, 0f, 1f))), world);
+        if (_stink > 0f) _careArt.DrawStink(new Vector2((rp.Face >= 0f ? -1f : 1f) * 70f, -40f), (float)now, Math.Clamp(_stink, 0f, 1f), world);
         DrawWish(RoamFigure.HeadCenter(rp), rp.Front >= 0.5f || rp.Face >= 0f ? 1f : -1f, world);
         _perf?.Draw(_window.Dpi / 96f, _gpu.Width, _window.ExtraHeightPx);
         double workMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;

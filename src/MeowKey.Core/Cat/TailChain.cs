@@ -79,7 +79,8 @@ public sealed class TailChain
         Math.Clamp((int)MathF.Round((_points.Length - 1) * Math.Clamp(length, 0f, 1f)) + 1, 2, _points.Length);
 
     /// <summary>Closed, tapered outline around the spine with a rounded tip.</summary>
-    public PathData BuildOutline(float fluff = 1f, float length = 1f)
+    /// <param name="bristle">0..1: fur standing on end, a ragged bottle-brush outline.</param>
+    public PathData BuildOutline(float fluff = 1f, float length = 1f, float bristle = 0f)
     {
         int n = VisiblePoints(length);
         Span<Vector2> outline = stackalloc Vector2[n * 2 + 3];
@@ -98,7 +99,8 @@ public sealed class TailChain
             float t = (float)i / (n - 1);
             // Slight swell in the middle reads as a fluffier, more natural tail.
             float swell = 1f + 0.12f * MathF.Sin(t * MathF.PI);
-            return (_baseRadius + (_tipRadius - _baseRadius) * t) * swell * fluff;
+            float jag = 1f + bristle * (i % 2 == 0 ? 0.14f : -0.06f);
+            return (_baseRadius + (_tipRadius - _baseRadius) * t) * swell * fluff * jag;
         }
 
         for (int i = 0; i < n; i++)

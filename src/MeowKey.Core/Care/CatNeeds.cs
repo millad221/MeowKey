@@ -13,6 +13,10 @@ public sealed class CareItem
     public float Y { get; set; }
     /// <summary>Food or water left (1 = full), or how clean the litter is (1 = fresh).</summary>
     public float Level { get; set; } = 1f;
+    /// <summary>Wet clumps in the litter box since it was last cleaned.</summary>
+    public int Pee { get; set; }
+    /// <summary>Droppings in the litter box since it was last cleaned.</summary>
+    public int Poop { get; set; }
 
     /// <summary>Enough left for one more visit (toys never run out).</summary>
     public bool Usable => IsToy(Kind) || Level >= UseCost(Kind) * 0.5f;

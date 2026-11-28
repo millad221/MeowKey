@@ -15,6 +15,8 @@ public sealed class CatShapes
     public required PathData Body { get; init; }
     /// <summary>A few tapered fur lines low on the flanks that hint at the folded legs (filled slivers).</summary>
     public required PathData Hatches { get; init; }
+    /// <summary>Spiky tufts around the body, drawn behind it: fur standing on end when frightened.</summary>
+    public PathData Bristle { get; init; } = new();
     /// <summary>Light chest patch.</summary>
     public required PathData Belly { get; init; }
     public required PathData Head { get; init; }
@@ -173,6 +175,7 @@ public sealed class CatShapes
         return new CatShapes
         {
             Body = body,
+            Bristle = Bristled(bodyPts, new Vector2(Cx, 180), 10f, p => p.Y > 112 && p.Y < 236),
             Hatches = hatches,
             Belly = belly,
             Head = head,
@@ -230,6 +233,35 @@ public sealed class CatShapes
             r.Add(mid + outDir * amount * (i % 2 == 0 ? 1f : 0.7f));
         }
         return r;
+    }
+
+    /// <summary>
+    /// The outline with sharp tufts sticking out wherever <paramref name="where"/> holds; drawn
+    /// behind the shape and grown outward, it reads as fur standing on end.
+    /// </summary>
+    public static PathData Bristled(List<Vector2> pts, Vector2 center, float length, Func<Vector2, bool> where)
+    {
+        var path = new PathData().MoveTo(pts[0]);
+        for (int i = 0; i < pts.Count; i++)
+        {
+            var a = pts[i];
+            var b = pts[(i + 1) % pts.Count];
+            if (where((a + b) / 2f))
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    var tipAt = Vector2.Lerp(a, b, (k + 0.5f) / 3f);
+                    float len = length * (k == 1 ? 1f : 0.7f) * (i % 2 == 0 ? 1f : 0.85f);
+                    path.LineTo(tipAt + Vector2.Normalize(tipAt - center) * len);
+                    path.LineTo(Vector2.Lerp(a, b, (k + 1f) / 3f));
+                }
+            }
+            else
+            {
+                path.LineTo(b);
+            }
+        }
+        return path.Close();
     }
 
     /// <summary>Polygon with rounded corners (per-corner radius) and slightly convex sides.</summary>

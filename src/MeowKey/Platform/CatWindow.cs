@@ -9,7 +9,7 @@ internal interface ICatWindowHost
 {
     /// <summary>What is under a screen point (head = pet, body = drag, none = click-through).</summary>
     HitPart HitTest(int screenX, int screenY);
-    void PetChanged(bool held);
+    void PetChanged(bool held, bool rump);
     void DragChanged(bool dragging);
     void Moved();
     void ShowMenu(int screenX, int screenY);
@@ -220,7 +220,7 @@ internal sealed unsafe class CatWindow
             case WM_SETCURSOR when LoWord(lParam) == HTCLIENT:
             {
                 GetCursorPos(out var p);
-                bool head = host?.HitTest(p.X, p.Y) == HitPart.Head;
+                bool head = host?.HitTest(p.X, p.Y) is HitPart.Head or HitPart.Rump;
                 SetCursor(LoadCursorW(0, head || self._petting ? IDC_HAND : IDC_SIZEALL));
                 return 1;
             }
@@ -230,10 +230,10 @@ internal sealed unsafe class CatWindow
                 GetCursorPos(out var p);
                 var part = host?.HitTest(p.X, p.Y) ?? HitPart.Body;
                 SetCapture(hwnd);
-                if (part == HitPart.Head)
+                if (part is HitPart.Head or HitPart.Rump)
                 {
                     self._petting = true;
-                    host?.PetChanged(true);
+                    host?.PetChanged(true, part == HitPart.Rump);
                 }
                 else
                 {
@@ -257,7 +257,7 @@ internal sealed unsafe class CatWindow
                 return 0;
 
             case WM_CAPTURECHANGED:
-                if (self._petting) { self._petting = false; host?.PetChanged(false); }
+                if (self._petting) { self._petting = false; host?.PetChanged(false, false); }
                 if (self._dragging) { self._dragging = false; host?.DragChanged(false); host?.Moved(); }
                 return 0;
 

@@ -399,10 +399,10 @@ public sealed class DeskRig
             var drift = new Vector2(1.3f * Noise.Smooth(_time * 0.35f, hand == Hand.Left ? 41u : 42u),
                                     0.7f * Noise.Smooth(_time * 0.3f, hand == Hand.Left ? 43u : 44u)) * (1f - SleepBlend);
             var target = Vector2.Lerp(rest + drift, pillow, Math.Clamp(SleepBlend, 0f, 1f));
-            // Stretching: reach forward and out.
-            target = Vector2.Lerp(target, rest + new Vector2(side * 16f, 16f), Math.Clamp(StretchBlend, 0f, 1f));
+            // Stretching: both paws slide far forward and apart across the desk, toes spread.
+            target = Vector2.Lerp(target, rest + new Vector2(side * 30f, 30f), Math.Clamp(StretchBlend, 0f, 1f));
             p.Pos.Target = target;
-            extraLift = 0.35f * StretchBlend;
+            extraLift = 0.2f * StretchBlend;
             if (KneadBlend > 0.01f)
             {
                 // Kneading: paws press alternately, about 1.6 times per second.

@@ -106,6 +106,8 @@ public sealed class CatRig
         // A frightened cat turns its body away and crouches.
         lean += 0.28f * _mood.Fear * _mood.FearSide;
         shift += new Vector2(5f * _mood.Fear * _mood.FearSide, 4f * _mood.Fear);
+        // Stretching on waking: the chest goes down toward the paws.
+        shift += new Vector2(0f, 7f * _mood.StretchBlend);
         _leanTarget = Math.Clamp(lean, -0.4f, 0.4f);
         _shiftTarget = Vector2.Clamp(shift, new Vector2(-8f), new Vector2(8f));
     }

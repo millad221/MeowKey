@@ -4,20 +4,24 @@ using MeowKey.Core.Numerics;
 namespace MeowKey.Core.Audio;
 
 /// <summary>
-/// Cat sounds: real recordings for the meow and the purr (see
-/// Sounds/CREDITS.md), and a synthesized snore. Everything is built as an in-memory WAV.
+/// Cat sounds: real recordings for the meow, the purr and claws on the scratching post (see
+/// Sounds/CREDITS.md), a synthesized snore and hiss. Everything is built as an in-memory WAV.
 /// </summary>
 public static class CatSounds
 {
     private const int Rate = 22050;
 
     /// <summary>
-    /// A folder where the user can put their own meow.wav, purr.wav and snore.wav; a file there
+    /// A folder where the user can put their own sounds (see <see cref="Names"/>); a file there
     /// replaces the built-in sound of the same name. Null = built-in sounds only.
     /// </summary>
     public static string? CustomFolder { get; set; }
 
-    public static readonly string[] Names = ["meow", "purr", "snore"];
+    /// <summary>
+    /// Every sound the cat can make: meow, purr and snore; claws on the post; the happy sound when
+    /// stroked at the base of the tail; an angry growl (dirty litter box); a hiss (frightened).
+    /// </summary>
+    public static readonly string[] Names = ["meow", "purr", "snore", "scratch", "tailpet", "angry", "hiss"];
     /// <summary>Pitch variations of the one recorded meow, so it doesn't sound the same every time.</summary>
     public const int MeowCount = 3;
 
@@ -121,16 +125,81 @@ public static class CatSounds
         return null;
     }
 
+    /// <summary>
+    /// Any other sound by name: the user's file, else the bundled recording, else a stand-in (a low
+    /// meow for "angry", a synthesized hiss), else null when the cat has nothing to play for it.
+    /// </summary>
+    public static byte[]? Effect(string name, float volume)
+    {
+        if (Custom(name) is { } c) return ToWav(c.samples, volume, c.rate);
+        return Fallback(name, volume);
+    }
+
+    private static byte[]? Fallback(string name, float volume)
+    {
+        if (HasBundled(name))
+        {
+            var b = Bundled(name);
+            return ToWav(b.samples, volume, b.rate);
+        }
+        return name switch
+        {
+            "angry" => Pitched(Recording("meow"), 0.74f, volume),
+            "hiss" => SynthHiss(volume),
+            _ => null,
+        };
+    }
+
+    private static bool HasBundled(string name) =>
+        typeof(CatSounds).Assembly.GetManifestResourceInfo("MeowKey.Sounds." + name) is not null;
+
+    private static byte[] Pitched((int rate, float[] samples) rec, float pitch, float volume)
+    {
+        var src = rec.samples;
+        int n = (int)(src.Length / pitch);
+        var buf = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float x = i * pitch;
+            int k = (int)x;
+            float f = x - k;
+            float a = src[Math.Min(k, src.Length - 1)], b = src[Math.Min(k + 1, src.Length - 1)];
+            buf[i] = a + (b - a) * f;
+        }
+        return ToWav(buf, volume, rec.rate);
+    }
+
+    /// <summary>A short, breathy hiss: high-passed noise that bursts and fades (~0.9 s).</summary>
+    private static byte[] SynthHiss(float volume)
+    {
+        var rng = new Rng(77);
+        int n = (int)(0.9f * Rate);
+        var buf = new float[n];
+        float lp = 0f, hp = 0f, prev = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)Rate;
+            float noise = rng.NextFloat() * 2f - 1f;
+            lp += 0.55f * (noise - lp);
+            hp = 0.9f * (hp + lp - prev);
+            prev = lp;
+            float env = MathF.Min(1f, t / 0.04f) * MathF.Exp(-MathF.Max(0f, t - 0.15f) * 3.2f);
+            buf[i] = hp * env;
+        }
+        return ToWav(buf, volume);
+    }
+
     /// <summary>The user's own snore.wav if there is one, else a synthesized snore.</summary>
     public static byte[] Snore(float volume) =>
         Custom("snore") is { } c ? ToWav(c.samples, volume, c.rate) : SynthSnore(volume);
 
     /// <summary>The built-in version of a sound at full volume (to show the user what is used).</summary>
-    public static byte[] BuiltIn(string name) => name switch
+    /// <returns>Null when there is no built-in sound of that name (the user can add one).</returns>
+    public static byte[]? BuiltIn(string name) => name switch
     {
-        "meow" => ToWav(Bundled("meow").samples, 1f, Bundled("meow").rate),
-        "purr" => ToWav(Bundled("purr").samples, 1f, Bundled("purr").rate),
-        _ => SynthSnore(1f),
+        "meow" or "purr" => ToWav(Bundled(name).samples, 1f, Bundled(name).rate),
+        "snore" => SynthSnore(1f),
+        _ => Fallback(name, 1f),
     };
 
     /// <summary>A soft, cute snore: rumbling inhale, whistly exhale (~3.2 s, loops seamlessly).</summary>

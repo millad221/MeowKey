@@ -50,7 +50,8 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     private RECT _lastBounds;
     private bool _fullRate = true;
     private bool _inputThisFrame;
-    private bool _petHeld;
+    private bool _petHeld, _petRump;
+    private double _nextTailPetSound;
 
     private readonly bool _forcePerf;
 
@@ -243,10 +244,27 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         return _desk.Layout.HitTest(p);
     }
 
-    public void PetChanged(bool held)
+    public void PetChanged(bool held, bool rump)
     {
         _petHeld = held;
+        _petRump = held && rump;
+        _nextTailPetSound = 0;
         _fullRate = true;
+    }
+
+    /// <summary>
+    /// Sounds that go with what the cat is doing: a hiss when badly frightened, the happy sound when
+    /// stroked at the base of the tail (now and then while it lasts), then the purr or snore loop.
+    /// </summary>
+    private void UpdateSounds(double now, LoopSound loop)
+    {
+        if (_mood.TakeHiss()) _sound.Play("hiss");
+        if (_petRump && Petted && now >= _nextTailPetSound)
+        {
+            _nextTailPetSound = now + 7;
+            _sound.Play("tailpet");
+        }
+        _sound.Loop(loop);
     }
 
     public void DragChanged(bool dragging)
@@ -334,11 +352,22 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
             string originals = Path.Combine(SoundsFolder, "built-in");
             Directory.CreateDirectory(originals);
             foreach (var name in Core.Audio.CatSounds.Names)
-                File.WriteAllBytes(Path.Combine(originals, name + ".wav"), Core.Audio.CatSounds.BuiltIn(name));
+            {
+                string path = Path.Combine(originals, name + ".wav");
+                if (Core.Audio.CatSounds.BuiltIn(name) is { } wav) File.WriteAllBytes(path, wav);
+                else File.Delete(path);
+            }
             File.WriteAllLines(Path.Combine(SoundsFolder, "README.txt"),
             [
                 "The \"built-in\" folder holds the sounds MeowKey comes with.",
-                "To use your own, put meow.wav, purr.wav or snore.wav in THIS folder (WAV, any rate, mono or stereo).",
+                "To use your own, put a WAV file with one of these names in THIS folder (any rate, mono or stereo):",
+                "  meow.wav     - meowing (when it wakes, asks for something, or hears its name)",
+                "  purr.wav     - purring while petted (plays in a loop)",
+                "  snore.wav    - snoring while asleep (plays in a loop)",
+                "  scratch.wav  - claws on the scratching post (plays in a loop)",
+                "  tailpet.wav  - stroked at the base of the tail",
+                "  angry.wav    - cross about a dirty litter box",
+                "  hiss.wav     - frightened",
                 "Delete your file to go back to the built-in sound. Changes apply when you open settings again.",
             ]);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SoundsFolder) { UseShellExecute = true });
@@ -503,7 +532,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _inputThisFrame = false;
         _keysThisFrame = _clicksThisFrame = 0;
         if (_mood.TakeMeow()) _sound.Meow();
-        _sound.Loop(_mood.IsPurring ? LoopSound.Purr : _mood.IsSnoring ? LoopSound.Snore : LoopSound.None);
+        UpdateSounds(now, _mood.IsPurring ? LoopSound.Purr : _mood.IsSnoring ? LoopSound.Snore : LoopSound.None);
         var mood = _mood.Output;
         _cat.Apply(mood);
         _desk.SleepBlend = mood.SleepBlend;

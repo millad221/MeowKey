@@ -35,13 +35,13 @@ public class ActivityMachineTests
     [Fact]
     public void InputWhileAsleep_Wakes_WithMeow_ThenActive()
     {
-        var m = New(sleepy: 3, asleep: 4);
-        Idle(m, 5f);
+        var m = New(sleepy: 5, asleep: 6);
+        Idle(m, 7f);
         m.Update(Dt, input: true, petHeld: false);
         Assert.Equal(Activity.Waking, m.State);
         Assert.True(m.TakeMeow());
         Assert.False(m.TakeMeow()); // consumed
-        Idle(m, 2.5f);              // stretch + head shake, still before getting sleepy again
+        Idle(m, 3.6f);              // stretch + head shake, still before getting sleepy again
         Assert.True(m.State is Activity.Active or Activity.Idle);
         Assert.Equal(0f, m.Output.LidFloor);
     }
@@ -146,6 +146,29 @@ public class ActivityMachineTests
         Assert.Equal(Activity.Grooming, m.State); // the mouse moving about doesn't stop a wash
         m.Update(Dt, new Senses { Input = true, KeysPressed = 1 });
         Assert.NotEqual(Activity.Grooming, m.State); // typing does
+    }
+
+    [Fact]
+    public void AWash_EndsWithLickingTheFlank()
+    {
+        var m = New(sleepy: 1000, asleep: 2000);
+        m.Groom();
+        bool flank = false;
+        for (int i = 0; i < (int)(9 / Dt) && m.State == Activity.Grooming; i++)
+        {
+            m.Update(Dt, false, false);
+            if (m.Output.LickBody > 0.5f && m.Output.Paw is null && m.Output.Tongue > 0f) flank = true;
+        }
+        Assert.True(flank);
+    }
+
+    [Fact]
+    public void ABigFright_Hisses_Once()
+    {
+        var m = New(sleepy: 1000, asleep: 2000);
+        Assert.True(m.Scare(1f, 0f, force: true));
+        Assert.True(m.TakeHiss());
+        Assert.False(m.TakeHiss());
     }
 
     [Fact]

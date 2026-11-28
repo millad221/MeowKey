@@ -265,7 +265,116 @@ internal static class Snapshot
             ApngWriter.Write(fs, w, h, frames, stride, fps);
         RoamPoses(dir);
         CarePoses(dir);
+        LifePoses(dir);
         return 0;
+    }
+
+    /// <summary>
+    /// Everyday life up close: eating and drinking with the head in the bowl, the waking stretch,
+    /// washing the flank, wrestling the rope on its back, pawing at an empty bowl, cross at a dirty
+    /// box, stroked at the tail, bristling with fright, and the two kinds of litter-box visit.
+    /// </summary>
+    private static void LifePoses(string dir)
+    {
+        const int cw = 300, ch = 250, cols = 4, rows = 4;
+        const float u = 0.9f;
+        using var gpu = GpuContext.CreateOffscreen(cw * cols, ch * rows);
+        using var cr = new CatRenderer(gpu, CatAppearance.Default);
+        using var art = new CareArt(gpu);
+        using var line = gpu.Ctx.CreateSolidColorBrush(new Color4(0.55f, 0.58f, 0.64f, 1f));
+        var ctx = gpu.Ctx;
+        ctx.BeginDraw();
+        ctx.Transform = Matrix3x2.Identity;
+        ctx.Clear(new Color4(0.97f, 0.97f, 0.98f, 1f));
+        Vector2 Cell(int i) => new(i % cols * cw + cw / 2f - 30f, i / cols * ch + ch - 24f);
+        Matrix3x2 W(int i, float dx = 0) => Matrix3x2.CreateScale(u) * Matrix3x2.CreateTranslation(Cell(i) + new Vector2(dx * u, 0));
+        void Ground(int i)
+        {
+            ctx.Transform = Matrix3x2.Identity;
+            var c = Cell(i) + new Vector2(30f, 0f);
+            ctx.DrawLine(c + new Vector2(-cw / 2f + 8, 0), c + new Vector2(cw / 2f - 8, 0), line, 1.5f);
+        }
+        CatPose Pose(ActivityOutput o)
+        {
+            var cat = new CatRig(3);
+            cat.Apply(o);
+            for (int k = 0; k < 240; k++) cat.Update(1f / 120, new Vector2(300, 0), new Vector2(300, 0), 1f);
+            return cat.Pose;
+        }
+        var calm = ActivityOutput.Calm;
+        var food = MeowKey.Core.Care.ItemKind.Food;
+        var water = MeowKey.Core.Care.ItemKind.Water;
+        var litter = MeowKey.Core.Care.ItemKind.Litter;
+        MeowKey.Core.Roam.RoamPose Side(float chew = 0.3f) => new() { Face = 1f, Chew = chew };
+
+        // 0, 1: eating and drinking, muzzle down inside the bowl.
+        Ground(0);
+        art.DrawItem(food, 0.8f, W(0, 72f));
+        cr.DrawRoam(Pose(calm with { LidFloor = 0.5f, MouthOpen = 0.2f }), Side() with { Dip = 1f }, W(0), null);
+        art.DrawBowlFront(food, W(0, 72f));
+        Ground(1);
+        art.DrawItem(water, 0.8f, W(1, 72f));
+        cr.DrawRoam(Pose(calm with { LidFloor = 0.6f, Tongue = 1f, MouthOpen = 0.18f }), Side() with { Dip = 1f }, W(1), null);
+        art.DrawBowlFront(water, W(1, 72f));
+        // 2, 3: waking stretch.
+        Ground(2);
+        cr.DrawRoam(Pose(calm with { LidFloor = 1f, LidDirect = true, MouthOpen = 1f }), Side() with { Bow = 1f }, W(2), null);
+        Ground(3);
+        cr.DrawRoam(Pose(calm with { LidFloor = 0.6f }), Side() with { HindStretch = 1f }, W(3), null);
+        // 4: washing the flank.
+        Ground(4);
+        cr.DrawRoam(Pose(calm with { LickBody = 1f, Tongue = 1f, MouthOpen = 0.3f, LidFloor = 0.85f }), Side() with { Sit = 1f, Lick = 1f }, W(4), null);
+        // 5, 6: on its back with the rope.
+        for (int j = 0; j < 2; j++)
+        {
+            int i = 5 + j;
+            Ground(i);
+            var rp = Side(j == 0 ? 0.2f : 0.5f) with { Roll = 1f };
+            cr.DrawRoam(Pose(calm with { DilationBoost = 1f, EarBack = 0.3f, MouthOpen = 0.2f }), rp, W(i), null);
+            var f = MeowKey.Core.Roam.RoamFigure.Side(rp, 1f);
+            float s = MeowKey.Core.Roam.RoamFigure.SideScale;
+            art.DrawRopeHeld(f.FrontNear.Paw * s, f.HindNear.Paw * s, rp.Chew, W(i));
+        }
+        // 7: pawing at an empty bowl.
+        Ground(7);
+        art.DrawItem(food, 0f, W(7, 70f));
+        cr.DrawRoam(Pose(calm with { EarPerk = 0.8f, MouthOpen = 0.5f }), Side(0.45f) with { Tap = 1f }, W(7), null);
+        // 8: cross at a dirty box.
+        Ground(8);
+        art.DrawItem(litter, 0.2f, Matrix3x2.CreateTranslation(95f, 0f) * W(8), pee: 2, poop: 1);
+        cr.DrawRoam(Pose(calm with { EarBack = 1f, LidFloor = 0.4f, TailPuff = 0.3f, MouthOpen = 0.35f, TailSway = 3f }), Side() with { Crouch = 0.45f }, W(8), null);
+        // 9: stroked at the base of the tail.
+        Ground(9);
+        cr.DrawRoam(Pose(calm with { Happy = 1f, LidFloor = 1f, TailBase = -0.95f }), Side() with { RumpUp = 1f }, W(9), null);
+        // 10: bristling with fright, side-on; 11: from the front.
+        Ground(10);
+        cr.DrawRoam(Pose(calm with { Fear = 1f, EarBack = 1f, TailPuff = 1f, DilationBoost = 1f, MouthOpen = 0.5f }), Side() with { Arch = 1f }, W(10), null);
+        Ground(11);
+        cr.DrawRoam(Pose(calm with { Fear = 1f, FearSide = 1f, EarBack = 1f, TailPuff = 1f, DilationBoost = 1f, MouthOpen = 0.5f, TailBase = -0.6f }),
+                    new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f }, W(11), null);
+        // 12: a wee; 13: number two with the tail up and a strain; 14: the box afterwards.
+        Ground(12);
+        art.DrawItem(litter, 1f, W(12));
+        cr.DrawRoam(Pose(calm with { LidFloor = 0.35f, EarBack = 0.2f, TailBase = -0.3f }), new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f, Litter = 1f }, W(12), null);
+        art.DrawLitterFront(W(12));
+        Ground(13);
+        art.DrawItem(litter, 1f, W(13));
+        cr.DrawRoam(Pose(calm with { LidFloor = 0.8f, EarBack = 0.45f, HeadDroop = 5f, TailBase = -0.95f }),
+                    new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f, Litter = 1f, Strain = 1f, Chew = 0.1f }, W(13), null);
+        art.DrawLitterFront(W(13));
+        art.DrawStink(new Vector2(-70f, -40f), 0.7f, 1f, W(13));
+        Ground(14);
+        art.DrawItem(litter, 0.3f, W(14), pee: 2, poop: 2);
+        // 15: halfway down to the bowl.
+        Ground(15);
+        art.DrawItem(water, 0.8f, W(15, 72f));
+        cr.DrawRoam(Pose(calm), Side() with { Dip = 0.5f }, W(15), null);
+        art.DrawBowlFront(water, W(15, 72f));
+
+        gpu.EndDrawAndPresent();
+        var px = gpu.ReadPixels(out int stride);
+        using var fs = File.Create(Path.Combine(dir, "life.png"));
+        PngWriter.Write(fs, cw * cols, ch * rows, px, stride);
     }
 
     /// <summary>Bowls, the litter box, eating, drinking, sitting in the box and the wish bubbles.</summary>

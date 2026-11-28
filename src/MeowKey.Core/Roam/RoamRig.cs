@@ -4,10 +4,13 @@ using MeowKey.Core.Numerics;
 
 namespace MeowKey.Core.Roam;
 
-public enum RoamState : byte { Sit, Walk, Crouch, Air, Land, Lie, Held }
+public enum RoamState : byte { Sit, Walk, Crouch, Air, Land, Lie, Held, Stretch }
 
-/// <summary>Something the cat does in place.</summary>
-public enum RoamAct : byte { None, Eat, Drink, Litter, Play, Scratch }
+/// <summary>
+/// Something the cat does in place. Demand: paws at an empty bowl to say it wants more. Angry:
+/// glares at a dirty litter box.
+/// </summary>
+public enum RoamAct : byte { None, Eat, Drink, Litter, Play, Scratch, Demand, Angry }
 
 /// <summary>What the roaming cat perceives this frame (screen pixels).</summary>
 public struct RoamSenses
@@ -33,6 +36,14 @@ public struct RoamSenses
     public float Fear;
     /// <summary>Sit facing the viewer (as at its desk) instead of side-on.</summary>
     public bool FaceViewer;
+    /// <summary>Washing its flank: sits side-on with its head turned back over the body.</summary>
+    public bool Lick;
+    /// <summary>Playing with the rope on its back, paws in the air.</summary>
+    public bool PlayLie;
+    /// <summary>Stroked at the base of the tail: the rear comes up to meet the hand.</summary>
+    public bool RumpPet;
+    /// <summary>Straining in the litter box (number two).</summary>
+    public bool Strain;
 }
 
 /// <summary>Blends the renderer needs to draw the roaming cat. All smoothed by springs.</summary>
@@ -73,6 +84,20 @@ public struct RoamPose
     public float Sit;
     /// <summary>Up on its hind legs, front paws on a scratching post.</summary>
     public float Scratch;
+    /// <summary>Waking stretch, first part: front legs reaching far forward, chest down, rear up.</summary>
+    public float Bow;
+    /// <summary>Waking stretch, second part: body forward, one hind leg stretched out behind.</summary>
+    public float HindStretch;
+    /// <summary>Head turned back, licking its flank.</summary>
+    public float Lick;
+    /// <summary>On its back with the rope, front paws clutching and hind legs kicking.</summary>
+    public float Roll;
+    /// <summary>Pawing at a bowl.</summary>
+    public float Tap;
+    /// <summary>Rear raised into a hand stroking the base of the tail.</summary>
+    public float RumpUp;
+    /// <summary>Straining in the litter box.</summary>
+    public float Strain;
 }
 
 /// <summary>
@@ -92,6 +117,8 @@ public sealed class RoamRig
     private const float Accel = 420f, Decel = 620f;
     private const float CrouchTime = 0.2f, LandTime = 0.24f;
     private const float ChaseNear = 80f;
+    /// <summary>Waking from a nap: up, a long front stretch, a hind-leg stretch, then sit.</summary>
+    public const float StretchTime = 3.6f;
 
     private readonly Rng _rng;
     private readonly List<Ledge> _ledges = new();
@@ -108,7 +135,9 @@ public sealed class RoamRig
     private Spring _crouch = new(0f, 8f), _lie = new(0f, 0.8f), _pitch = new(0f, 4f, 0.8f), _air = new(0f, 5f);
     private Spring _falling = new(0f, 4f), _squash = new(0f, 5f, 0.3f), _held = new(0f, 4f);
     private Spring _dip = new(0f, 3f), _litter = new(0f, 3f), _arch = new(0f, 6f, 0.6f), _sit = new(0f, 2.2f, 0.9f), _scratch = new(0f, 2.4f, 0.85f);
-    private bool _faceViewer;
+    private Spring _bow = new(0f, 1.8f, 0.95f), _hind = new(0f, 2.2f, 0.9f), _lick = new(0f, 2.4f, 0.9f), _roll = new(0f, 1.8f, 0.9f);
+    private Spring _tap = new(0f, 4f, 0.8f), _rump = new(0f, 3f, 0.7f), _strain = new(0f, 3f, 0.8f);
+    private bool _faceViewer, _lickNow, _playLie, _rumpPet, _strainNow;
     private float _fearNow;
     private RoamAct _act;
     private float _chew;
@@ -133,7 +162,9 @@ public sealed class RoamRig
 
     public bool NeedsFullRate =>
         _act != RoamAct.None || !_arch.IsSettled(0.01f) || !_sit.IsSettled(0.01f) || !_scratch.IsSettled(0.01f) ||
-        State is RoamState.Walk or RoamState.Crouch or RoamState.Air or RoamState.Land or RoamState.Held
+        !_bow.IsSettled(0.01f) || !_hind.IsSettled(0.01f) || !_lick.IsSettled(0.01f) || !_roll.IsSettled(0.01f) ||
+        !_tap.IsSettled(0.01f) || !_rump.IsSettled(0.01f) || !_strain.IsSettled(0.01f) || _lickNow || _rumpPet ||
+        State is RoamState.Walk or RoamState.Crouch or RoamState.Air or RoamState.Land or RoamState.Held or RoamState.Stretch
         || !_front.IsSettled(0.01f) || !_face.IsSettled(0.01f) || !_move.IsSettled(0.01f) || !_crouch.IsSettled(0.01f)
         || !_air.IsSettled(0.01f) || !_squash.IsSettled(0.01f) || !_held.IsSettled(0.01f) || !_pitch.IsSettled(0.01f);
 
@@ -243,6 +274,10 @@ public sealed class RoamRig
         _interest = s.CursorMoved ? 2.5f : _interest - dt;
         _act = IsGrounded && State == RoamState.Sit ? s.Act : RoamAct.None;
         _faceViewer = s.FaceViewer;
+        _lickNow = s.Lick;
+        _playLie = s.PlayLie;
+        _rumpPet = s.RumpPet;
+        _strainNow = s.Strain;
         _fearNow = IsGrounded && State is RoamState.Sit or RoamState.Walk ? s.Fear : 0f;
         _chew += dt;
         _giveUp -= dt;
@@ -260,8 +295,15 @@ public sealed class RoamRig
                 Enter(_goalX.HasValue ? RoamState.Walk : RoamState.Sit);
                 break;
             case RoamState.Lie when !s.Asleep:
-                Enter(RoamState.Sit);
+                // A real nap ends in a good stretch; a moment's lie-down doesn't.
+                Enter(_lie.Value > 0.6f ? RoamState.Stretch : RoamState.Sit);
                 _decide = _rng.Range(2f, 5f);
+                break;
+            case RoamState.Stretch when s.Asleep:
+                Enter(RoamState.Lie);
+                break;
+            case RoamState.Stretch when _stateTime >= StretchTime:
+                Enter(RoamState.Sit);
                 break;
             case RoamState.Sit:
             case RoamState.Walk:
@@ -307,7 +349,7 @@ public sealed class RoamRig
             Enter(RoamState.Lie);
             return;
         }
-        if (s.Petted || s.Sleepy || s.Busy && State == RoamState.Sit)
+        if (s.Petted || s.Sleepy || s.Busy)
         {
             if (State == RoamState.Walk) { Stop(); Enter(RoamState.Sit); }
             return;
@@ -643,10 +685,21 @@ public sealed class RoamRig
         bool eating = _act is RoamAct.Eat or RoamAct.Drink;
         // Sitting is side-on, the way a cat sits down after walking; it only turns to face you when
         // carried, in the litter box, or back at its desk.
+        bool sideAct = _act is RoamAct.Scratch or RoamAct.Demand or RoamAct.Angry || _act == RoamAct.Play && _playLie || _lickNow;
         bool front = State == RoamState.Held
-                     || State == RoamState.Sit && (_act is RoamAct.Litter or RoamAct.Play || _faceViewer && _act != RoamAct.Scratch) && _fearNow < 0.3f;
+                     || State == RoamState.Sit && (_act is RoamAct.Litter || _act == RoamAct.Play && !_playLie || _faceViewer && !sideAct) && _fearNow < 0.3f;
+        bool sitting = State == RoamState.Sit;
         _scratch.Target = _act == RoamAct.Scratch ? 1f : 0f;
-        _sit.Target = State == RoamState.Sit && !front && !eating && _act != RoamAct.Scratch && _fearNow < 0.3f && _front.Value < 0.5f ? 1f : 0f;
+        _sit.Target = sitting && !front && !eating && !(sideAct && !_lickNow) && _fearNow < 0.3f && _front.Value < 0.5f ? 1f : 0f;
+        // The waking stretch: front legs out first, then a hind leg.
+        float st = State == RoamState.Stretch ? _stateTime : -1f;
+        _bow.Target = st >= 0.45f && st < 2.0f ? 1f : 0f;
+        _hind.Target = st >= 2.0f && st < 3.05f ? 1f : 0f;
+        _lick.Target = _lickNow && sitting && !front ? 1f : 0f;
+        _roll.Target = sitting && _act == RoamAct.Play && _playLie ? 1f : 0f;
+        _tap.Target = sitting && _act == RoamAct.Demand ? 1f : 0f;
+        _rump.Target = _rumpPet && sitting ? 1f : 0f;
+        _strain.Target = _act == RoamAct.Litter && _strainNow ? 1f : 0f;
         _arch.Target = _fearNow;
         _dip.Target = eating ? 1f : 0f;
         _litter.Target = _act == RoamAct.Litter ? 1f : 0f;
@@ -656,7 +709,8 @@ public sealed class RoamRig
         _run.Target = Math.Clamp((_speed - WalkSpeed) / (RunSpeed - WalkSpeed) * 1.5f, 0f, 1f);
         // Turning between sitting (front) and walking (side) dips a little, like getting up or settling down.
         float turning = 1f - MathF.Abs(2f * Math.Clamp(_front.Value, 0f, 1f) - 1f);
-        _crouch.Target = State == RoamState.Crouch ? 1f : State == RoamState.Land ? 0.3f : 0.35f * turning;
+        _crouch.Target = State == RoamState.Crouch ? 1f : State == RoamState.Land ? 0.3f
+                       : _act == RoamAct.Angry && sitting ? 0.45f : 0.35f * turning;
         _lie.Target = State == RoamState.Lie && _front.Value < 0.3f ? 1f : 0f;
         _air.Target = State == RoamState.Air ? 1f : 0f;
         _falling.Target = State == RoamState.Air && _v.Y > 0f ? 1f : 0f;
@@ -669,6 +723,7 @@ public sealed class RoamRig
         _front.Step(dt); _face.Step(dt); _move.Step(dt); _run.Step(dt); _crouch.Step(dt); _lie.Step(dt);
         _air.Step(dt); _falling.Step(dt); _pitch.Step(dt); _held.Step(dt); _squash.Step(dt);
         _dip.Step(dt); _litter.Step(dt); _arch.Step(dt); _sit.Step(dt); _scratch.Step(dt);
+        _bow.Step(dt); _hind.Step(dt); _lick.Step(dt); _roll.Step(dt); _tap.Step(dt); _rump.Step(dt); _strain.Step(dt);
 
         Pose = new RoamPose
         {
@@ -692,6 +747,13 @@ public sealed class RoamRig
             Arch = Math.Clamp(_arch.Value, 0f, 1.2f),
             Sit = Math.Clamp(_sit.Value, 0f, 1f),
             Scratch = Math.Clamp(_scratch.Value, 0f, 1f),
+            Bow = Math.Clamp(_bow.Value, 0f, 1f),
+            HindStretch = Math.Clamp(_hind.Value, 0f, 1f),
+            Lick = Math.Clamp(_lick.Value, 0f, 1f),
+            Roll = Math.Clamp(_roll.Value, 0f, 1f),
+            Tap = Math.Clamp(_tap.Value, 0f, 1f),
+            RumpUp = Math.Clamp(_rump.Value, 0f, 1.2f),
+            Strain = Math.Clamp(_strain.Value, 0f, 1f),
         };
     }
 

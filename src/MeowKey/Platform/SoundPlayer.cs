@@ -2,7 +2,7 @@ using MeowKey.Core.Audio;
 
 namespace MeowKey.Platform;
 
-public enum LoopSound : byte { None, Purr, Snore }
+public enum LoopSound : byte { None, Purr, Snore, Scratch }
 
 /// <summary>
 /// Plays the cat sounds with PlaySound from memory (no audio engine loaded, ~zero cost
@@ -10,7 +10,9 @@ public enum LoopSound : byte { None, Purr, Snore }
 /// </summary>
 internal sealed unsafe class SoundPlayer : IDisposable
 {
-    private byte[]? _purr, _snore;
+    private byte[]? _purr, _snore, _scratch;
+    private readonly Dictionary<string, byte[]?> _effects = new();
+    private double _busyUntil;
     private readonly byte[]?[] _meows = new byte[CatSounds.MeowCount][];
     private float _volume = -1f;
     private LoopSound _loop;
@@ -24,10 +26,18 @@ internal sealed unsafe class SoundPlayer : IDisposable
         var loop = _loop;
         Stop();
         _volume = volume;
-        _purr = _snore = null; // rebuilt lazily at the new volume
-        for (int i = 0; i < _meows.Length; i++) _meows[i] = null;
+        Forget(); // rebuilt lazily at the new volume
         Loop(loop);
     }
+
+    private void Forget()
+    {
+        _purr = _snore = _scratch = null;
+        _effects.Clear();
+        for (int i = 0; i < _meows.Length; i++) _meows[i] = null;
+    }
+
+    private static double Now => Environment.TickCount64 / 1000.0;
 
     private static byte[] Pinned(byte[] data)
     {
@@ -41,10 +51,33 @@ internal sealed unsafe class SoundPlayer : IDisposable
     {
         var loop = _loop;
         Stop();
-        _purr = _snore = null;
-        for (int i = 0; i < _meows.Length; i++) _meows[i] = null;
+        Forget();
         Loop(loop);
     }
+
+    /// <summary>
+    /// A one-off sound by name (see <see cref="CatSounds.Names"/>); does nothing when the cat has
+    /// no sound for it. Stops a loop; the caller starts it again once this one is over.
+    /// </summary>
+    /// <returns>Whether something is playing.</returns>
+    public bool Play(string name)
+    {
+        if (!Enabled || _volume <= 0f) return false;
+        if (!_effects.TryGetValue(name, out var data))
+        {
+            data = CatSounds.Effect(name, _volume) is { } wav ? Pinned(wav) : null;
+            _effects[name] = data;
+        }
+        if (data is null) return false;
+        _loop = LoopSound.None;
+        int rate = Math.Max(1, BitConverter.ToInt32(data, 24));
+        _busyUntil = Now + (data.Length - 44) / 2.0 / rate;
+        fixed (byte* p = data) Win32.PlaySound(p, 0, Win32.SND_MEMORY | Win32.SND_ASYNC | Win32.SND_NODEFAULT);
+        return true;
+    }
+
+    /// <summary>A one-off sound is still playing (a loop waits for it instead of cutting it off).</summary>
+    public bool Busy => Now < _busyUntil;
 
     public void Meow()
     {
@@ -52,6 +85,7 @@ internal sealed unsafe class SoundPlayer : IDisposable
         int i = _nextMeow++ % _meows.Length;
         _meows[i] ??= Pinned(CatSounds.Meow(_volume, (uint)i));
         _loop = LoopSound.None;
+        _busyUntil = Now + 1.2;
         fixed (byte* p = _meows[i]) Win32.PlaySound(p, 0, Win32.SND_MEMORY | Win32.SND_ASYNC | Win32.SND_NODEFAULT);
     }
 
@@ -64,9 +98,13 @@ internal sealed unsafe class SoundPlayer : IDisposable
             if (_loop != LoopSound.None) Stop();
             return;
         }
-        var data = sound == LoopSound.Purr
-            ? _purr ??= Pinned(CatSounds.Purr(_volume))
-            : _snore ??= Pinned(CatSounds.Snore(_volume * 0.7f));
+        if (Busy) return;
+        var data = sound switch
+        {
+            LoopSound.Purr => _purr ??= Pinned(CatSounds.Purr(_volume)),
+            LoopSound.Scratch => _scratch ??= Pinned(CatSounds.Effect("scratch", _volume * 0.8f) ?? CatSounds.Purr(0f)),
+            _ => _snore ??= Pinned(CatSounds.Snore(_volume * 0.7f)),
+        };
         _loop = sound;
         fixed (byte* p = data) Win32.PlaySound(p, 0, Win32.SND_MEMORY | Win32.SND_ASYNC | Win32.SND_LOOP | Win32.SND_NODEFAULT);
     }

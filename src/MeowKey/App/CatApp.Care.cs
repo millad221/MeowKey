@@ -35,6 +35,16 @@ internal sealed unsafe partial class CatApp : IItemHost
     private Vector2 _deskFeet;
     private Need? _wish;
     private float _wishAlpha, _itemPpu, _actStart, _ropeWiggle;
+    /// <summary>Not to use the item but to complain about it: paw at an empty bowl, glare at a dirty box.</summary>
+    private RoamAct _special;
+    private double _nextDemand, _nextAngry;
+    private float _actTime, _stink;
+    private int _actCue;
+    private bool _poop, _ropeHidden;
+    private readonly List<Grain> _grains = new();
+
+    /// <summary>A grain of litter kicked up while digging (cat units, feet at the origin).</summary>
+    private record struct Grain(Vector2 At, Vector2 Velocity, float Age);
 
     public CatNeeds Needs => _needs;
     public IReadOnlyList<ItemWindow> Items => _items;
@@ -98,6 +108,7 @@ internal sealed unsafe partial class CatApp : IItemHost
         var w = _items.FirstOrDefault(i => i.Item.Kind == kind);
         if (w is null) return;
         w.Item.Level = 1f;
+        w.Item.Pee = w.Item.Poop = 0;
         RenderItem(w);
         SaveCare();
     }
@@ -150,13 +161,24 @@ internal sealed unsafe partial class CatApp : IItemHost
         foreach (var w in _items) RenderItem(w);
     }
 
-    private void RenderItem(ItemWindow w, bool hover = false, float play = 0f)
+    /// <param name="shake">Seconds into being pawed at: the bowl rocks and rattles.</param>
+    private void RenderItem(ItemWindow w, bool hover = false, float play = 0f, float shake = 0f)
     {
         float ppu = ItemPpu;
         var size = CareArt.SizeOf(w.Item.Kind);
         int pw = (int)MathF.Ceiling(size.X * ppu), ph = (int)MathF.Ceiling(size.Y * ppu);
-        var world = Matrix3x2.CreateTranslation(CareArt.AnchorOf(w.Item.Kind)) * Matrix3x2.CreateScale(ppu);
-        var px = _gpu.RenderToPixels(pw, ph, _ => _careArt.DrawItem(w.Item.Kind, w.Item.Level, world, hover, play), out int stride);
+        var rock = Matrix3x2.Identity;
+        if (shake > 0f)
+        {
+            // Each time the paw comes down the bowl tips and slides a little.
+            float u = shake * 1.7f % 1f;
+            float hit = u > 0.85f ? MathF.Sin(MathF.PI * (u - 0.85f) / 0.15f) : 0f;
+            rock = Matrix3x2.CreateRotation(-_approachSide * 0.09f * hit + 0.02f * MathF.Sin(shake * 30f) * hit)
+                 * Matrix3x2.CreateTranslation(_approachSide * 2.5f * hit, 0f);
+        }
+        var world = rock * Matrix3x2.CreateTranslation(CareArt.AnchorOf(w.Item.Kind)) * Matrix3x2.CreateScale(ppu);
+        var it = w.Item;
+        var px = _gpu.RenderToPixels(pw, ph, _ => _careArt.DrawItem(it.Kind, it.Level, world, hover, play, it.Pee, it.Poop), out int stride);
         var (x, y) = ItemTopLeft(w);
         w.Show(px, stride, pw, ph, x, y);
     }
@@ -272,6 +294,24 @@ internal sealed unsafe partial class CatApp : IItemHost
         {
             var need = _needs.MostPressing(n => ItemFor(n) is { Item.Usable: true });
             if (need is { } n) StartErrand(n);
+            else if (now >= _nextDemand && (Complaint(Need.Food) ?? Complaint(Need.Water)) is { } bowl)
+            {
+                // An empty bowl: go and paw at it, rattling it, and meow.
+                _nextDemand = now + 75;
+                StartErrand(bowl, RoamAct.Demand);
+            }
+            else if (now >= _nextAngry && Complaint(Need.Litter) is { } box)
+            {
+                // A dirty litter box: go over, glare at it and growl.
+                _nextAngry = now + 90;
+                StartErrand(box, RoamAct.Angry);
+            }
+            else if (_mood.Excitement < 0.3f && _items.Any(w => CareItem.IsToy(w.Item.Kind)) && Random.Shared.NextDouble() < dt / 200.0)
+            {
+                // Now and then, just because: a game with the rope or a go at the post.
+                var toys = _items.Where(w => CareItem.IsToy(w.Item.Kind)).ToList();
+                StartErrand(CareItem.NeedOf(toys[Random.Shared.Next(toys.Count)].Item.Kind));
+            }
         }
 
         // Ask for what it can't get by itself: an empty bowl, a dirty box, a missing one, or love.
@@ -299,12 +339,32 @@ internal sealed unsafe partial class CatApp : IItemHost
             _errandTime += dt;
             if (_errandTime > ErrandTimeout) CancelErrand();
         }
+        UpdateGrains(dt);
     }
 
-    private void StartErrand(Need n)
+    /// <summary>A pressing need whose item is there but empty or dirty.</summary>
+    private Need? Complaint(Need n) => _needs.IsPressing(n) && ItemFor(n) is { Item.Usable: false } ? n : null;
+
+    private void UpdateGrains(float dt)
+    {
+        _stink = MathF.Max(0f, _stink - dt * 0.25f);
+        if (_grains.Count == 0) return;
+        for (int i = _grains.Count - 1; i >= 0; i--)
+        {
+            var g = _grains[i];
+            g = g with { Velocity = g.Velocity + new Vector2(0f, 420f * dt), Age = g.Age + dt };
+            g = g with { At = g.At + g.Velocity * dt };
+            if (g.Age > 0.9f || g.At.Y > 0f) _grains.RemoveAt(i);
+            else _grains[i] = g;
+        }
+        _fullRate = true;
+    }
+
+    private void StartErrand(Need n, RoamAct special = RoamAct.None)
     {
         var w = ItemFor(n);
         if (w is null) return;
+        _special = special;
         if (!_roaming)
         {
             _visiting = true;
@@ -320,9 +380,11 @@ internal sealed unsafe partial class CatApp : IItemHost
 
     private void CancelErrand()
     {
+        ShowRope();
         _errand = null;
         _errandItem = null;
         _act = RoamAct.None;
+        _special = RoamAct.None;
         _errandTime = 0f;
         if (_visiting)
         {
@@ -339,8 +401,13 @@ internal sealed unsafe partial class CatApp : IItemHost
         if (_errandItem is not { } w) return null;
         var it = w.Item;
         float ppu = ItemPpu;
-        // Beside a bowl with its head over it, in the litter box, sitting next to the rope, or up against the post.
-        float off = it.Kind switch { ItemKind.Litter => 0f, ItemKind.Rope => 85f, ItemKind.Scratcher => 52f, _ => 62f };
+        // Beside a bowl with its head over it, in the litter box (or glaring at it from beside), next to
+        // the rope, or up against the post.
+        float off = it.Kind switch
+        {
+            ItemKind.Litter => _special == RoamAct.Angry ? 95f : 0f, ItemKind.Rope => 85f, ItemKind.Scratcher => 52f,
+            _ => _special == RoamAct.Demand ? 70f : 72f,
+        };
         return new Vector2(it.X - _approachSide * off * ppu, it.Y);
     }
 
@@ -371,38 +438,106 @@ internal sealed unsafe partial class CatApp : IItemHost
         }
 
         var w = _errandItem!;
-        if (!w.Item.Usable && _act == RoamAct.None)
+        if (_special == RoamAct.None ? !w.Item.Usable && _act == RoamAct.None : w.Item.Usable)
         {
-            // Emptied before the cat got there: give up and ask instead.
+            // Emptied before the cat got there (give up and ask instead), or filled while it went to complain.
             CancelErrand();
             return;
         }
         if (_act == RoamAct.None && _roam.IsAt(at, 10f))
         {
-            _act = w.Item.Kind switch
+            _act = _special != RoamAct.None ? _special : w.Item.Kind switch
             {
                 ItemKind.Food => RoamAct.Eat, ItemKind.Water => RoamAct.Drink, ItemKind.Rope => RoamAct.Play,
                 ItemKind.Scratcher => RoamAct.Scratch, _ => RoamAct.Litter,
             };
-            _actLeft = w.Item.Kind switch { ItemKind.Litter => 5f, ItemKind.Rope => 8f, ItemKind.Scratcher => 5f, _ => 6f };
+            // Number two takes longer than a wee.
+            _poop = _act == RoamAct.Litter && Random.Shared.NextDouble() < 0.4;
+            _actLeft = _act switch
+            {
+                RoamAct.Litter => _poop ? 9.5f : 6f, RoamAct.Play => 11f, RoamAct.Scratch => 5f,
+                RoamAct.Demand => 6.5f, RoamAct.Angry => 5f, _ => 7f,
+            };
             _actStart = (float)_clock.Elapsed.TotalSeconds;
+            _actTime = 0f;
+            _actCue = 0;
+            if (_act == RoamAct.Angry) _sound.Play("angry");
         }
         if (_act != RoamAct.None)
         {
             s.Act = _act;
             s.FaceX = w.Item.X;
             _actLeft -= dt;
-            // The rope jumps about while it's being batted.
-            if (_act == RoamAct.Play) RenderItem(w, play: (float)_clock.Elapsed.TotalSeconds - _actStart + 0.01f);
+            _actTime += dt;
+            switch (_act)
+            {
+                case RoamAct.Play:
+                    // First it bats at the rope sitting up, then pounces on it, rolls onto its back
+                    // and wrestles it with all four paws.
+                    bool lie = _actTime > 3.5f && _actLeft > 0.8f;
+                    s.PlayLie = lie;
+                    if (lie && !_ropeHidden && _roam.Pose.Roll > 0.35f)
+                    {
+                        w.SetVisible(false);
+                        _ropeHidden = true;
+                    }
+                    else if (!lie && _ropeHidden && _roam.Pose.Roll < 0.45f) ShowRope();
+                    if (!_ropeHidden && !lie) RenderItem(w, play: _actTime + 0.01f);
+                    break;
+                case RoamAct.Demand:
+                    RenderItem(w, shake: _actTime + 0.01f);
+                    if (_actCue == 0 && _actTime > 0.5f || _actCue == 1 && _actTime > 3.6f)
+                    {
+                        _actCue++;
+                        _sound.Meow();
+                    }
+                    break;
+                case RoamAct.Angry:
+                    if (_actCue == 0 && _actTime > 3f)
+                    {
+                        _actCue++;
+                        _sound.Play("angry");
+                    }
+                    break;
+                case RoamAct.Litter:
+                    s.Strain = _poop && !Digging;
+                    if (Digging)
+                    {
+                        // Covering it up: litter flies from under the scraping paws.
+                        if (_poop) _stink = MathF.Max(_stink, 1f);
+                        if (Random.Shared.NextDouble() < dt * 22)
+                        {
+                            float side = Random.Shared.NextDouble() < 0.5 ? -1f : 1f;
+                            _grains.Add(new Grain(new Vector2(side * (14f + 14f * Random.Shared.NextSingle()), -30f),
+                                                  new Vector2(side * (40f + 60f * Random.Shared.NextSingle()), -120f - 90f * Random.Shared.NextSingle()), 0f));
+                        }
+                    }
+                    break;
+            }
             if (_actLeft <= 0f)
             {
                 var item = w.Item;
-                item.Level = MathF.Max(0f, item.Level - CareItem.UseCost(item.Kind));
-                RenderItem(w);
-                _needs.Satisfy(CareItem.NeedOf(item.Kind));
-                // A good wash after a meal or a drink.
-                if (item.Kind is ItemKind.Food or ItemKind.Water) _mood.Groom();
+                ShowRope();
+                if (_act is RoamAct.Demand or RoamAct.Angry)
+                {
+                    RenderItem(w);
+                }
+                else
+                {
+                    float cost = _act == RoamAct.Litter ? (_poop ? 0.42f : 0.25f) : CareItem.UseCost(item.Kind);
+                    item.Level = MathF.Max(0f, item.Level - cost);
+                    if (_act == RoamAct.Litter)
+                    {
+                        if (_poop) item.Poop++;
+                        else item.Pee++;
+                    }
+                    RenderItem(w);
+                    _needs.Satisfy(CareItem.NeedOf(item.Kind));
+                    // A good wash after a meal or a drink.
+                    if (item.Kind is ItemKind.Food or ItemKind.Water) _mood.Groom();
+                }
                 _act = RoamAct.None;
+                _special = RoamAct.None;
                 _errand = null;
                 _errandItem = null;
                 _errandTime = 0f;
@@ -412,16 +547,111 @@ internal sealed unsafe partial class CatApp : IItemHost
         }
     }
 
-    /// <summary>Face and mouth while eating (chewing), drinking (lapping) or in the litter box.</summary>
-    private Core.Behavior.ActivityOutput ActMood(Core.Behavior.ActivityOutput o, float t) => _act switch
+    /// <summary>The last part of a visit to the litter box: scraping litter over it.</summary>
+    private bool Digging => _act == RoamAct.Litter && _actLeft < (_poop ? 3f : 2.2f);
+
+    /// <summary>Puts the rope back on the ground where the cat let go of it after wrestling it.</summary>
+    private void ShowRope()
     {
-        RoamAct.Eat => o with { MouthOpen = 0.12f + 0.12f * MathF.Max(0f, MathF.Sin(t * 9f)), LidFloor = MathF.Max(o.LidFloor, 0.45f), Paw = null },
-        RoamAct.Drink => o with { Tongue = 0.4f + 0.6f * MathF.Max(0f, MathF.Sin(t * 13f)), MouthOpen = 0.2f, LidFloor = MathF.Max(o.LidFloor, 0.55f), Paw = null },
-        RoamAct.Litter => o with { LidFloor = MathF.Max(o.LidFloor, 0.3f), EarBack = 0.2f, Paw = null },
-        RoamAct.Scratch => o with { LidFloor = MathF.Max(o.LidFloor, 0.45f), Happy = 0.3f, TailSway = 1.4f, Paw = null },
-        RoamAct.Play => PlayMood(o, t),
-        _ => o,
-    };
+        if (!_ropeHidden) return;
+        _ropeHidden = false;
+        if (_items.FirstOrDefault(i => i.Item.Kind == ItemKind.Rope) is not { } rope) return;
+        var (front, hind) = HeldRope(_roam.Pose);
+        float ppu = _window.PixelsPerUnit;
+        rope.Item.X = _roam.Feet.X + (front.X + hind.X) / 2f * ppu;
+        rope.Item.Y = _roam.Feet.Y;
+        RenderItem(rope);
+        rope.SetVisible(true);
+        SaveCare();
+    }
+
+    /// <summary>Where the paws hold the rope while the cat plays on its back (cat units, feet at the origin).</summary>
+    private (Vector2 front, Vector2 hind) HeldRope(in RoamPose rp)
+    {
+        var f = RoamFigure.Side(rp, _scene.Cat.Look.BodyWidth);
+        float sx = (rp.Face >= 0f ? 1f : -1f) * RoamFigure.SideScale, sy = RoamFigure.SideScale;
+        return (new Vector2(f.FrontNear.Paw.X * sx, f.FrontNear.Paw.Y * sy), new Vector2(f.HindNear.Paw.X * sx, f.HindNear.Paw.Y * sy));
+    }
+
+    /// <summary>What goes with an act in the cat's own window: the rope in its paws, the front of the bowl over its muzzle.</summary>
+    private void DrawActProps(in RoamPose rp, float ppu, float time, Matrix3x2 world)
+    {
+        if (_ropeHidden)
+        {
+            var (front, hind) = HeldRope(rp);
+            _careArt.DrawRopeHeld(front, hind, time, world);
+        }
+        if (_act is RoamAct.Eat or RoamAct.Drink && _errandItem is { } bowl && rp.Dip > 0.02f)
+        {
+            var at = new Vector2(bowl.Item.X - _roam.Feet.X, bowl.Item.Y - _roam.Feet.Y) / ppu;
+            _careArt.DrawBowlFront(bowl.Item.Kind, Matrix3x2.CreateTranslation(at) * world);
+        }
+    }
+
+    /// <summary>Face and mouth while eating (chewing), drinking (lapping), in the litter box, playing or complaining.</summary>
+    private Core.Behavior.ActivityOutput ActMood(Core.Behavior.ActivityOutput o, float t)
+    {
+        // Only once the head is down in the bowl does the chewing or lapping start.
+        float down = Math.Clamp((_roam.Pose.Dip - 0.7f) / 0.3f, 0f, 1f);
+        return _act switch
+        {
+            RoamAct.Eat => o with
+            {
+                MouthOpen = down * (0.1f + 0.16f * MathF.Max(0f, MathF.Sin(t * 8f))), LidFloor = MathF.Max(o.LidFloor, 0.5f),
+                TiltBias = 0.06f * MathF.Sin(t * 2.6f), Paw = null,
+            },
+            RoamAct.Drink => o with
+            {
+                Tongue = down * (0.35f + 0.65f * MathF.Max(0f, MathF.Sin(t * 22f))), MouthOpen = 0.18f * down,
+                LidFloor = MathF.Max(o.LidFloor, 0.6f), Paw = null,
+            },
+            RoamAct.Litter => LitterMood(o, t),
+            RoamAct.Scratch => o with { LidFloor = MathF.Max(o.LidFloor, 0.45f), Happy = 0.3f, TailSway = 1.4f, Paw = null },
+            RoamAct.Play => _roam.Pose.Roll > 0.3f
+                ? o with { DilationBoost = 1f, EarPerk = 0.6f, EarBack = 0.3f, MouthOpen = 0.2f, TailSway = 2.6f, TailSpeed = 4f, Paw = null }
+                : PlayMood(o, t),
+            RoamAct.Demand => o with
+            {
+                EarPerk = 0.8f, DilationBoost = 0.5f, Gaze = new Vector2(_approachSide * 70f, 90f),
+                MouthOpen = _actTime is > 0.5f and < 1.3f or > 3.6f and < 4.4f ? 0.5f : 0f, Paw = null,
+            },
+            RoamAct.Angry => o with
+            {
+                EarBack = 1f, EarPerk = 0f, LidFloor = 0.4f, LidDirect = false, Happy = 0f, DilationBoost = 0.6f,
+                TailSway = 3.2f, TailSpeed = 5f, TailPuff = 0.3f, TailBase = MathF.Min(o.TailBase, 0f),
+                MouthOpen = _actTime < 1.2f || _actTime is > 3f and < 4f ? 0.35f : 0f, Gaze = new Vector2(_approachSide * 70f, 80f), Paw = null,
+            },
+            _ => o,
+        };
+    }
+
+    /// <summary>
+    /// In the litter box: a wee is quick and calm; number two is a long strain with the tail straight
+    /// up and eyes squeezed nearly shut. Then the paws scrape litter over it.
+    /// </summary>
+    private Core.Behavior.ActivityOutput LitterMood(Core.Behavior.ActivityOutput o, float t)
+    {
+        if (Digging)
+        {
+            bool left = t * 3.2f % 1f < 0.5f;
+            float u = t * 6.4f % 1f;
+            var hand = left ? Core.Desk.Hand.Left : Core.Desk.Hand.Right;
+            float side = left ? 1f : -1f;
+            var target = new Vector2(side * (12f + 12f * u), 112f + 26f * u);
+            return o with
+            {
+                Paw = new Core.Behavior.PawRequest(hand, target, 0.6f, InFront: false),
+                LidFloor = 0.3f, EarBack = 0.1f, Gaze = new Vector2(0f, 120f), TailBase = 0.1f, TailSway = 1.6f,
+            };
+        }
+        if (_poop)
+            return o with
+            {
+                LidFloor = 0.8f, EarBack = 0.45f, HeadDroop = 5f, TailBase = -0.95f, TailCurl = 0.05f, TailSway = 0.25f,
+                Gaze = new Vector2(0f, 40f), Paw = null,
+            };
+        return o with { LidFloor = MathF.Max(o.LidFloor, 0.35f), EarBack = 0.2f, TailBase = -0.3f, Paw = null };
+    }
 
     /// <summary>Batting at the rope: eyes wide, ears up, one paw after the other swiping down beside it.</summary>
     private Core.Behavior.ActivityOutput PlayMood(Core.Behavior.ActivityOutput o, float t)

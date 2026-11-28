@@ -26,6 +26,21 @@ public class CatSoundsTests
     private static double Rms(short[] s) => Math.Sqrt(s.Average(x => (double)x * x));
 
     [Fact]
+    public void ClawsOnThePost_HissAndGrowl_AreBuiltIn_ButTheTailSoundWaitsForTheUser()
+    {
+        foreach (var name in new[] { "scratch", "hiss", "angry" })
+        {
+            var wav = CatSounds.Effect(name, 0.8f);
+            Assert.NotNull(wav);
+            var (rate, s) = Parse(wav!);
+            Assert.True(s.Length > rate / 4, name);
+            Assert.True(Rms(s) > 500, name);
+        }
+        Assert.Null(CatSounds.Effect("tailpet", 0.8f));
+        Assert.Contains("tailpet", CatSounds.Names);
+    }
+
+    [Fact]
     public void EveryMeow_IsValid_Audible_NotClipped()
     {
         for (uint i = 0; i < CatSounds.MeowCount; i++)

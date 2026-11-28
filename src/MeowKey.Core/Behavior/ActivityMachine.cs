@@ -48,6 +48,8 @@ public struct ActivityOutput
     /// <summary>Tail sway speed multiplier (1 = calm).</summary>
     public float TailSpeed;
     public float TailPuff;
+    /// <summary>Washing its body rather than its face: head down and turned to the flank.</summary>
+    public float LickBody;
     public float KneadBlend;
     public float StretchBlend;
     public float Snore;
@@ -75,16 +77,16 @@ public sealed class ActivityMachine
     private const float GroomAfter = 8f;
     private const float PetThreshold = 0.15f;
     private const float KneadAfter = 2.5f;
-    private const float StretchTime = 1.7f, ShakeTime = 0.6f;
+    private const float StretchTime = 2.8f, ShakeTime = 0.6f;
     private const float YawnTime = 1.8f;
-    private const float GroomTime = 5.2f;
+    private const float GroomTime = 8.6f;
     private const float SwatTime = 0.45f;
     private const float StartleTime = 0.7f;
     private const float SlowBlinkTime = 1.6f;
 
     private readonly Rng _rng;
     private float _idle, _stateTime, _petTime, _daydreamLeft;
-    private bool _meow, _deepSleep;
+    private bool _meow, _deepSleep, _hiss;
     private float _yawn = -1f, _nextYawn;
     private float _swat = -1f, _swatCooldown;
     private Vector2 _swatTarget;
@@ -160,6 +162,7 @@ public sealed class ActivityMachine
         _fearPeak = Math.Clamp(strength, 0.45f, 1f);
         _fearCooldown = 20f;
         _fearSide = fromSide != 0f ? -MathF.Sign(fromSide) : _rng.Chance(0.5f) ? 1f : -1f;
+        _hiss = _fearPeak > 0.65f;
         _idle = 0f;
         if (State is Activity.Sleepy or Activity.Asleep)
         {
@@ -206,6 +209,14 @@ public sealed class ActivityMachine
         if (State is Activity.Asleep or Activity.Sleepy) return;
         _idle = 0f;
         _uppies = 0f;
+    }
+
+    /// <summary>True once after a big fright (play a hiss).</summary>
+    public bool TakeHiss()
+    {
+        bool h = _hiss;
+        _hiss = false;
+        return h;
     }
 
     /// <summary>True once after the cat woke up (play a meow).</summary>
@@ -281,7 +292,7 @@ public sealed class ActivityMachine
                 if (ShouldBeSleepy()) Enter(Activity.Sleepy);
                 else if (_idle > IdleAfter) Enter(Activity.Idle);
                 // Now and then a wash even while you work (not while you type fast).
-                else if (_clock - _lastGroom > 75f && _excitement < 0.3f && _keyTimes.Count == 0 && _rng.Chance(dt / 90f)) Enter(Activity.Grooming);
+                else if (_clock - _lastGroom > 45f && _excitement < 0.3f && _keyTimes.Count == 0 && _rng.Chance(dt / 50f)) Enter(Activity.Grooming);
                 break;
             case Activity.Idle:
                 if (ShouldBeSleepy()) Enter(Activity.Sleepy);
@@ -290,7 +301,7 @@ public sealed class ActivityMachine
                     Enter(Activity.Daydream);
                     _daydreamLeft = _rng.Range(4f, 8f);
                 }
-                else if (_idle > GroomAfter && _rng.Chance(0.045f * dt)) Enter(Activity.Grooming);
+                else if (_idle > GroomAfter && _clock - _lastGroom > 20f && _rng.Chance(0.08f * dt)) Enter(Activity.Grooming);
                 else if (_idle > 20f && _yawn < 0f && _rng.Chance(0.012f * dt)) _yawn = 0f;
                 break;
             case Activity.Daydream:
@@ -600,10 +611,24 @@ public sealed class ActivityMachine
         return o;
     }
 
-    /// <summary>Licks a paw, then washes the face with it.</summary>
+    /// <summary>Licks a paw, washes the face with it, then licks its flank.</summary>
     private void Groom(ref ActivityOutput o, float t)
     {
         float side = _groomHand == Hand.Left ? 1f : -1f;  // cat's left paw is on the screen's right
+        if (t >= 5.2f)
+        {
+            // Head down and round to the shoulder and flank, tongue going in long strokes.
+            o.LickBody = 1f;
+            o.Paw = null;
+            o.MouthOpen = 0.3f;
+            o.Tongue = 0.5f + 0.5f * MathF.Max(0f, MathF.Sin(t * 9f));
+            o.LidFloor = 0.85f;
+            o.HeadDroop = 14f;
+            o.TiltBias = 0.3f * side;
+            o.Gaze = new Vector2(side * 40f, 80f);
+            o.TailSway = 0.6f;
+            return;
+        }
         if (t < 2.4f)
         {
             // Paw just below the chin so the tongue is seen licking its top.
