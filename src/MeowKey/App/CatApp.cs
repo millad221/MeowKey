@@ -66,6 +66,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         Strings.Language = _s.Language;
         var look = _library.Resolve(_s.CatId);
 
+        Core.Audio.CatSounds.CustomFolder = SoundsFolder;
         _window = new CatWindow(_s.Scale, ShowPerf ? PerfHeightDip : 0) { Host = this, Input = this };
         _window.Create(_s.PosX, _s.PosY);
         var (w, h) = _window.PixelSize();
@@ -309,8 +310,46 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
 
     public void OpenSettings() => OpenSettings(null);
 
+    private static string SoundsFolder => Path.Combine(SettingsStore.DefaultDirectory, "sounds");
+
+    /// <summary>Plays a meow even if sounds are off, so the user can hear it.</summary>
+    public void TestMeow()
+    {
+        _sound.Reload();
+        bool was = _sound.Enabled;
+        _sound.Enabled = true;
+        _sound.Meow();
+        _sound.Enabled = was;
+    }
+
+    /// <summary>
+    /// Opens the user's sounds folder, with copies of the sounds in use to listen to. Putting a
+    /// meow.wav, purr.wav or snore.wav there replaces that sound.
+    /// </summary>
+    public void OpenSoundsFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(SoundsFolder);
+            string originals = Path.Combine(SoundsFolder, "built-in");
+            Directory.CreateDirectory(originals);
+            foreach (var name in Core.Audio.CatSounds.Names)
+                File.WriteAllBytes(Path.Combine(originals, name + ".wav"), Core.Audio.CatSounds.BuiltIn(name));
+            File.WriteAllLines(Path.Combine(SoundsFolder, "README.txt"),
+            [
+                "The \"built-in\" folder holds the sounds MeowKey comes with.",
+                "To use your own, put meow.wav, purr.wav or snore.wav in THIS folder (WAV, any rate, mono or stereo).",
+                "Delete your file to go back to the built-in sound. Changes apply when you open settings again.",
+            ]);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SoundsFolder) { UseShellExecute = true });
+            _sound.Reload();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+    }
+
     public void OpenSettings(string? tab)
     {
+        _sound.Reload();
         if (_settingsWindow is { IsOpen: true })
         {
             if (tab is not null) _settingsWindow.ShowTab(tab);

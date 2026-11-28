@@ -38,6 +38,8 @@ public static class RoamFigure
     public const float TorsoRx = 51f, TorsoRy = 28f;
     /// <summary>The head is drawn a bit smaller from the side so the body reads as long.</summary>
     public const float SideHeadScale = 0.8f;
+    /// <summary>The whole side view is drawn this much larger, so it matches the cat seen from the front.</summary>
+    public const float SideScale = 1.28f;
     /// <summary>The point of the front-facing design that rests on the ground.</summary>
     public static readonly Vector2 FrontFeet = new(128f, 241f);
 
@@ -64,6 +66,7 @@ public static class RoamFigure
         float mv = p.Move, run = p.Run, ph = p.GaitPhase;
         float lie = p.Lie, cr = p.Crouch + 0.35f * p.Dip, sq = p.Squash, air = p.Air, fall = p.Falling, dip = p.Dip, arch = p.Arch;
         float sit = p.Sit * (1f - lie);
+        float scr = p.Scratch, chew = p.Chew;
         const float tau = MathF.Tau;
 
         // A walk dips twice per cycle; a run rises and falls once, with a stretch.
@@ -71,12 +74,12 @@ public static class RoamFigure
                           + run * 4.5f * (0.5f + 0.5f * MathF.Sin(tau * ph)));
         float cy = -60f + bob + 15f * cr + 31f * lie + 10f * sq - 10f * arch;
         // Sitting side-on: the body tips up around its rump, which comes down to the ground.
-        cy += 18f * sit;
+        cy += 18f * sit - 14f * scr;
         float stretch = run * mv * 0.07f * MathF.Sin(tau * ph) + 0.1f * air * (1f - fall);
         // Frightened: an arched back (a taller, shorter body) on stiff legs.
-        var scale = new Vector2(bw * (1f + stretch + 0.06f * lie + 0.06f * sq - 0.1f * arch - 0.18f * sit), 1f - 0.1f * lie - 0.1f * sq + 0.22f * arch);
+        var scale = new Vector2(bw * (1f + stretch + 0.06f * lie + 0.06f * sq - 0.1f * arch - 0.18f * sit - 0.15f * scr), 1f - 0.1f * lie - 0.1f * sq + 0.22f * arch);
         // Eating or drinking: the front end goes down to the bowl.
-        float angle = -(0.6f * p.Pitch + run * mv * 0.06f * MathF.Cos(tau * ph)) + 0.06f * cr + 0.16f * dip - 0.95f * sit;
+        float angle = -(0.6f * p.Pitch + run * mv * 0.06f * MathF.Cos(tau * ph)) + 0.06f * cr + 0.16f * dip - 0.95f * sit - 1.15f * scr;
         var torso = new Vector2(-6f * sit, cy);
         var rot = Matrix3x2.CreateRotation(angle);
         Vector2 At(float lx, float ly) => torso + Vector2.Transform(new Vector2(lx * scale.X, ly * scale.Y), rot);
@@ -87,8 +90,8 @@ public static class RoamFigure
             TorsoScale = scale,
             TorsoAngle = angle,
             Neck = At(38f, -14f) + new Vector2(8f, 12f) * lie + new Vector2(4f, 4f) * sit + new Vector2(4f, 14f) * arch + new Vector2(14f, 24f + 2.5f * MathF.Sin(p.Chew * 9f)) * dip,
-            HeadTilt = -0.4f * angle * (1f - sit) + 0.16f * lie - 0.05f * cr + 0.3f * dip + 0.12f * arch,
-            TailBase = At(-46f, -9f),
+            HeadTilt = -0.4f * angle * (1f - sit) * (1f - scr) - 0.1f * scr + 0.16f * lie - 0.05f * cr + 0.3f * dip + 0.12f * arch,
+            TailBase = At(-46f + 8f * lie, -9f + 15f * lie),
         };
 
         // Gait: a lateral-sequence walk blending into a trot as the cat speeds up.
@@ -129,6 +132,9 @@ public static class RoamFigure
             // Sitting: front paws together under the chest, hind legs folded under the haunch.
             if (front) paw = Vector2.Lerp(paw, new Vector2(near ? 26f : 22f, 0f), sit);
             else paw = Vector2.Lerp(paw, new Vector2(near ? 6f : 2f, -1f), sit);
+            // Scratching: up on the hind legs, front paws pulling down the post in turn.
+            if (front) paw = Vector2.Lerp(paw, new Vector2(44f, -92f + 12f * MathF.Sin(chew * 7f + (near ? 0f : MathF.PI))), scr);
+            else paw = Vector2.Lerp(paw, new Vector2(near ? -2f : -6f, 0f), scr);
 
             if (!near)
             {
@@ -137,7 +143,7 @@ public static class RoamFigure
             }
             float rest = 52f;
             float squeeze = Math.Clamp(1f - Vector2.Distance(top, paw) / rest, 0f, 1f);
-            float bend = front ? (2f + 5f * up) * (1f - sit) : -(3f + 4f * up) * (1f - sit) + 6f * sit;
+            float bend = (front ? (2f + 5f * up) * (1f - sit) : -(3f + 4f * up) * (1f - sit) + 6f * sit) * (1f - 0.7f * scr);
             bend = Math.Clamp(bend * (1f + 1.5f * squeeze), -9f, 9f);
             return new SideLeg { Top = top, Paw = paw, Bend = bend, Front = front };
         }
@@ -152,7 +158,7 @@ public static class RoamFigure
 
     /// <summary>Rough head centre relative to the feet (design units), for aiming the gaze.</summary>
     public static Vector2 HeadCenter(in RoamPose p) =>
-        p.Front >= 0.5f ? new Vector2(0f, -150f) : new Vector2((p.Face < 0f ? -1f : 1f) * 40f, -104f + 50f * p.Lie);
+        p.Front >= 0.5f ? new Vector2(0f, -150f) : new Vector2((p.Face < 0f ? -1f : 1f) * 40f, -104f + 50f * p.Lie) * SideScale;
 
     /// <summary>Tail carriage: held high while walking, streaming behind when running, lying flat when asleep.</summary>
     public static (float lift, float curl) Tail(in RoamPose p)
@@ -161,7 +167,7 @@ public static class RoamFigure
         // Held up at a slant behind the back (not straight up, where it would vanish against the body),
         // swaying a little with every step.
         float sway = 0.14f * p.Move * MathF.Sin(MathF.Tau * p.GaitPhase);
-        float sit = p.Sit * (1f - p.Lie);
+        float sit = MathF.Max(p.Sit, p.Scratch) * (1f - p.Lie);
         // Sitting, the tail comes down and curls forward along the ground.
         float lift = side * (0.1f - 0.5f * p.Move * (1f - p.Run) + 0.2f * p.Run * p.Move + 0.5f * p.Air + sway - 0.9f * p.Arch + 0.2f * sit) + 1.15f * p.Lie;
         float curl = side * (0.1f * p.Move + 0.06f * p.Run * p.Move + 0.1f * sit) + 0.04f * p.Lie;
@@ -178,6 +184,7 @@ public static class RoamFigure
             return HitPart.None;
         }
         if (p.Face < 0f) q.X = -q.X;
+        q /= SideScale;
         var f = Side(p, bodyWidth);
         var head = f.Neck + new Vector2(0f, -30f);
         if (((q - head) / new Vector2(46f, 42f)).LengthSquared() <= 1f) return HitPart.Head;

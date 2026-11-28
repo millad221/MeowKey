@@ -271,7 +271,7 @@ internal static class Snapshot
     /// <summary>Bowls, the litter box, eating, drinking, sitting in the box and the wish bubbles.</summary>
     private static void CarePoses(string dir)
     {
-        const int cw = 300, ch = 240, cols = 4, rows = 3;
+        const int cw = 300, ch = 240, cols = 4, rows = 4;
         const float u = 0.9f;
         using var gpu = GpuContext.CreateOffscreen(cw * cols, ch * rows);
         using var cr = new CatRenderer(gpu, CatAppearance.Default);
@@ -328,6 +328,31 @@ internal static class Snapshot
             cr.DrawRoam(Settle(cat), new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f }, W(i), null);
             art.DrawWish((MeowKey.Core.Care.Need)j, MeowKey.Core.Roam.RoamFigure.HeadCenter(new MeowKey.Core.Roam.RoamPose { Front = 1f }) + new Vector2(62, -64), 1f, W(i));
         }
+        // The toys: the rope still and being played with, the post, and a cat scratching it.
+        Ground(11);
+        art.DrawItem(MeowKey.Core.Care.ItemKind.Rope, 1f, W(11));
+        Ground(12);
+        art.DrawItem(MeowKey.Core.Care.ItemKind.Scratcher, 1f, W(12));
+        for (int j = 0; j < 2; j++)
+        {
+            int i = 13 + j;
+            Ground(i);
+            art.DrawItem(MeowKey.Core.Care.ItemKind.Scratcher, 1f, W(i, 52f * u));
+            var cat = new CatRig(3);
+            cat.Apply(ActivityOutput.Calm with { LidFloor = 0.45f, Happy = 0.3f });
+            cr.DrawRoam(Settle(cat), new MeowKey.Core.Roam.RoamPose { Face = 1f, Scratch = j == 0 ? 0.5f : 1f, Chew = 0.2f }, W(i), null);
+        }
+        {
+            int i = 15;
+            Ground(i);
+            art.DrawItem(MeowKey.Core.Care.ItemKind.Rope, 1f, W(i, 85f * u), play: 0.3f);
+            var cat = new CatRig(3);
+            cat.Apply(ActivityOutput.Calm with { DilationBoost = 1f, EarPerk = 1f, Gaze = new Vector2(60f, 120f) });
+            var paws = new MeowKey.Core.Roam.RoamPaws();
+            var swat = new PawRequest(MeowKey.Core.Desk.Hand.Left, new Vector2(66f, 120f), 0.8f, InFront: true);
+            for (int k = 0; k < 240; k++) paws.Update(1f / 120, swat, true);
+            cr.DrawRoam(Settle(cat), new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f }, W(i), null, paws);
+        }
         gpu.EndDrawAndPresent();
         var px = gpu.ReadPixels(out int stride);
         using var fs = File.Create(Path.Combine(dir, "care.png"));
@@ -353,6 +378,8 @@ internal static class Snapshot
         poses.Add(side with { Sit = 0.35f });
         poses.Add(side with { Sit = 0.7f });
         poses.Add(side with { Sit = 1f });
+        foreach (float f in stackalloc[] { 1f, 0.6f, 0.25f, -0.25f, -0.6f, -1f })
+            poses.Add(side with { Face = f, Front = 0.95f * (1f - MathF.Abs(f)), Sit = 1f });
         var sit = new MeowKey.Core.Roam.RoamPose { Front = 1f, Face = 1f, State = MeowKey.Core.Roam.RoamState.Sit };
         int groomFrom = poses.Count;
         poses.Add(sit);

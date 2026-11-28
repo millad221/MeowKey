@@ -195,6 +195,8 @@ internal sealed partial class CatApp
             // Petted, or its name was called: it stops, sits and looks at you.
             Petted = Petted || _mood.IsPurring || _mood.IsCalled,
             Follow = _s.RoamFollow,
+            // Turns to face you to wash, wave or swat, so the paw can be seen.
+            FaceViewer = mood.Paw is not null,
             Fear = mood.Fear,
         };
         if (_wish == Core.Care.Need.Love && _errand is null && !_goingHome)
@@ -207,7 +209,8 @@ internal sealed partial class CatApp
         _cat.Apply(ActMood(mood with { KneadBlend = 0f, StretchBlend = 0f }, (float)now));
         _roam.Update(dt, ppu, senses);
         var rp = _roam.Pose;
-        _paws.Update(dt, _act == RoamAct.None ? mood.Paw : null, rp.State == RoamState.Sit && rp.Front > 0.9f);
+        var pawMood = _act == RoamAct.Play ? ActMood(mood, (float)now).Paw : _act == RoamAct.None ? mood.Paw : null;
+        _paws.Update(dt, pawMood, rp.State == RoamState.Sit && rp.Front > 0.9f);
         (_cat.TailLift, _cat.TailCurlBias) = RoamFigure.Tail(rp);
         _cat.SetBodyInfluence(0f, Vector2.Zero);
         _cat.Update(dt, (pointer - head) / ppu, new Vector2(_roam.Facing * 300f, 0f), rp.Front < 0.5f ? 0.85f : 0f);

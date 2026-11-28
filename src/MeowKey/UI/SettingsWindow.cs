@@ -884,7 +884,10 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         if (ui.Toggle("sounds", ContentX, y, w, Strings.T("sounds"), ref snd)) { s.Sounds = snd; Changed(); }
         y += 40;
         if (ui.Slider("vol", ContentX, y, w, Strings.T("volume"), ref vol, 0, 1, $"{vol * 100:0}%")) { s.Volume = vol; Changed(); }
-        y += 52;
+        y += 44;
+        if (ui.Button("testMeow", ui.R(ContentX, y, 150, 34), "▶ " + Strings.T("testMeow"))) _app.TestMeow();
+        if (ui.Button("soundsFolder", ui.R(ContentX + 160, y, 240, 34), Strings.T("soundsFolder"))) _app.OpenSoundsFolder();
+        y += 48;
         if (ui.Toggle("privacy", ContentX, y, w, Strings.T("privacy"), ref priv)) { s.Privacy = priv; Changed(); }
         ui.Label(ui.R(ContentX, y + 34, w, 40), Strings.T("privacyHint"), 12, Ui.Muted);
         y += 84;
@@ -923,8 +926,8 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         y += 86;
 
         // The bowls and the litter box.
-        string[] kinds = ["item.food", "item.water", "item.litter"];
-        for (int i = 0; i < 3; i++)
+        string[] kinds = ["item.food", "item.water", "item.litter", "item.rope", "item.scratcher"];
+        for (int i = 0; i < kinds.Length; i++)
         {
             var kind = (Core.Care.ItemKind)i;
             var item = _app.Items.FirstOrDefault(it => it.Item.Kind == kind)?.Item;
@@ -937,9 +940,12 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
             }
             else
             {
-                ui.Label(ui.R(ContentX + 216, y + 7, 170, 32), $"{item.Level * 100:0}%", 12, Ui.Muted);
-                if (ui.Button("refill." + i, ui.R(ContentX + 400, y + 6, 124, 34), Strings.T(kind == Core.Care.ItemKind.Litter ? "cleanLitter" : "refill")))
-                { _app.RefillItem(kind); _dirty = true; }
+                if (!Core.Care.CareItem.IsToy(kind))
+                {
+                    ui.Label(ui.R(ContentX + 216, y + 7, 170, 32), $"{item.Level * 100:0}%", 12, Ui.Muted);
+                    if (ui.Button("refill." + i, ui.R(ContentX + 400, y + 6, 124, 34), Strings.T(kind == Core.Care.ItemKind.Litter ? "cleanLitter" : "refill")))
+                    { _app.RefillItem(kind); _dirty = true; }
+                }
                 if (ui.Button("remove." + i, ui.R(ContentX + 530, y + 6, 120, 34), Strings.T("removeItem"))) { _app.RemoveItem(kind); _dirty = true; }
             }
             y += 54;
@@ -1002,6 +1008,10 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         bool fear = s.Fear;
         if (ui.Toggle("fear", ContentX, y, w, Strings.T("fearOn"), ref fear)) { s.Fear = fear; Changed(); }
         y += 40;
+        if (ui.Button("showFright", ui.R(ContentX, y, 260, 34), Strings.T("showFright"))) _app.ShowFright();
+        y += 40;
+        ui.Label(ui.R(ContentX, y, w + 40, 66), Strings.T("fearHint"), 12, Ui.Muted);
+        y += 70;
         if (s.Fear)
         {
             float t = s.Timidity;

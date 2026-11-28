@@ -36,6 +36,16 @@ internal sealed unsafe class SoundPlayer : IDisposable
         return p;
     }
 
+    /// <summary>Forgets the prepared sounds so the user's own files are picked up.</summary>
+    public void Reload()
+    {
+        var loop = _loop;
+        Stop();
+        _purr = _snore = null;
+        for (int i = 0; i < _meows.Length; i++) _meows[i] = null;
+        Loop(loop);
+    }
+
     public void Meow()
     {
         if (!Enabled || _volume <= 0f) return;

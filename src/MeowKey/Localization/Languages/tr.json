@@ -203,6 +203,12 @@
     "timidity": "Ne kadar ürkek",
     "sensesPrivacy": "Ses ve görüntü yalnızca bir an bellekte kalır, asla kaydedilmez veya gönderilmez. Adını tanıyabilmesi için yalnızca adını söylerken sesinizin özellikleri saklanır.",
     "installFailed": "İndirildi ama kurulum programı başlatılamadı.",
-    "openReleases": "GitHub'dan indir"
+    "openReleases": "GitHub'dan indir",
+    "item.rope": "Kenevir ip",
+    "item.scratcher": "Tırmalama direği",
+    "testMeow": "Miyav çal",
+    "soundsFolder": "Sesler klasörünü aç",
+    "showFright": "Korkmasını göster",
+    "fearHint": "Yüksek bir patlamadan (mikrofon), ani büyük bir hareketten (kamera) veya imlecin yüzüne doğru hızla gelmesinden ürker. Yalnızca arada bir, sevilirken asla, alıştıkça da daha az."
   }
 }

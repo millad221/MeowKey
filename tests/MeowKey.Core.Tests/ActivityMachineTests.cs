@@ -143,7 +143,9 @@ public class ActivityMachineTests
         }
         Assert.True(groomed);
         m.Update(Dt, true, false);
-        Assert.NotEqual(Activity.Grooming, m.State); // input interrupts grooming
+        Assert.Equal(Activity.Grooming, m.State); // the mouse moving about doesn't stop a wash
+        m.Update(Dt, new Senses { Input = true, KeysPressed = 1 });
+        Assert.NotEqual(Activity.Grooming, m.State); // typing does
     }
 
     [Fact]

@@ -10,6 +10,14 @@ namespace MeowKey.Core.Audio;
 public static class CatSounds
 {
     private const int Rate = 22050;
+
+    /// <summary>
+    /// A folder where the user can put their own meow.wav, purr.wav and snore.wav; a file there
+    /// replaces the built-in sound of the same name. Null = built-in sounds only.
+    /// </summary>
+    public static string? CustomFolder { get; set; }
+
+    public static readonly string[] Names = ["meow", "purr", "snore"];
     /// <summary>Pitch variations of the one recorded meow, so it doesn't sound the same every time.</summary>
     public const int MeowCount = 3;
 
@@ -39,34 +47,94 @@ public static class CatSounds
         return ToWav(src, volume, rate);
     }
 
-    /// <summary>Reads a bundled 16-bit mono WAV.</summary>
-    private static (int rate, float[] samples) Recording(string name)
+    /// <summary>The user's own file if there is a readable one, else the bundled recording.</summary>
+    private static (int rate, float[] samples) Recording(string name) => Custom(name) ?? Bundled(name);
+
+    private static (int rate, float[] samples) Bundled(string name)
     {
         using var stream = typeof(CatSounds).Assembly.GetManifestResourceStream("MeowKey.Sounds." + name)
                            ?? throw new InvalidOperationException("Missing sound " + name);
         var data = new byte[stream.Length];
         stream.ReadExactly(data);
+        return ReadWav(data) ?? throw new InvalidDataException("No audio in " + name);
+    }
+
+    private static (int rate, float[] samples)? Custom(string name)
+    {
+        if (CustomFolder is null) return null;
+        try
+        {
+            string path = Path.Combine(CustomFolder, name + ".wav");
+            if (!File.Exists(path) || new FileInfo(path).Length > 20_000_000) return null;
+            return ReadWav(File.ReadAllBytes(path));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Reads a PCM WAV (8, 16, 24 or 32-bit integer, or 32-bit float; any channels; any rate) as mono samples.</summary>
+    public static (int rate, float[] samples)? ReadWav(byte[] data)
+    {
         var d = data.AsSpan();
-        int rate = BinaryPrimitives.ReadInt32LittleEndian(d[24..]);
+        if (d.Length < 44 || !d[..4].SequenceEqual("RIFF"u8) || !d.Slice(8, 4).SequenceEqual("WAVE"u8)) return null;
+        int format = 0, channels = 0, rate = 0, bits = 0;
         int pos = 12;
         while (pos + 8 <= d.Length)
         {
             int size = BinaryPrimitives.ReadInt32LittleEndian(d[(pos + 4)..]);
-            if (d.Slice(pos, 4).SequenceEqual("data"u8))
+            if (size < 0) return null;
+            var chunk = d.Slice(pos, 4);
+            if (chunk.SequenceEqual("fmt "u8) && size >= 16)
             {
+                format = BinaryPrimitives.ReadInt16LittleEndian(d[(pos + 8)..]);
+                channels = BinaryPrimitives.ReadInt16LittleEndian(d[(pos + 10)..]);
+                rate = BinaryPrimitives.ReadInt32LittleEndian(d[(pos + 12)..]);
+                bits = BinaryPrimitives.ReadInt16LittleEndian(d[(pos + 22)..]);
+                if (format == -2 && size >= 40) format = BinaryPrimitives.ReadInt16LittleEndian(d[(pos + 32)..]); // extensible
+            }
+            else if (chunk.SequenceEqual("data"u8))
+            {
+                if (channels <= 0 || rate <= 0 || bits is not (8 or 16 or 24 or 32) || format is not (1 or 3)) return null;
                 var pcm = d.Slice(pos + 8, Math.Min(size, d.Length - pos - 8));
-                var samples = new float[pcm.Length / 2];
+                int bytes = bits / 8, frame = bytes * channels;
+                var samples = new float[pcm.Length / frame];
                 for (int i = 0; i < samples.Length; i++)
-                    samples[i] = BinaryPrimitives.ReadInt16LittleEndian(pcm[(i * 2)..]) / 32768f;
+                {
+                    float sum = 0f;
+                    for (int c = 0; c < channels; c++)
+                    {
+                        var s = pcm.Slice(i * frame + c * bytes, bytes);
+                        sum += format == 3 && bits == 32 ? BinaryPrimitives.ReadSingleLittleEndian(s)
+                             : bits == 8 ? (s[0] - 128) / 128f
+                             : bits == 16 ? BinaryPrimitives.ReadInt16LittleEndian(s) / 32768f
+                             : bits == 24 ? ((s[2] << 24) | (s[1] << 16) | (s[0] << 8)) / 2147483648f
+                             : BinaryPrimitives.ReadInt32LittleEndian(s) / 2147483648f;
+                    }
+                    samples[i] = sum / channels;
+                }
                 return (rate, samples);
             }
             pos += 8 + size + (size & 1);
         }
-        throw new InvalidDataException("No audio in " + name);
+        return null;
     }
 
+    /// <summary>The user's own snore.wav if there is one, else a synthesized snore.</summary>
+    public static byte[] Snore(float volume) =>
+        Custom("snore") is { } c ? ToWav(c.samples, volume, c.rate) : SynthSnore(volume);
+
+    /// <summary>The built-in version of a sound at full volume (to show the user what is used).</summary>
+    public static byte[] BuiltIn(string name) => name switch
+    {
+        "meow" => ToWav(Bundled("meow").samples, 1f, Bundled("meow").rate),
+        "purr" => ToWav(Bundled("purr").samples, 1f, Bundled("purr").rate),
+        _ => SynthSnore(1f),
+    };
+
     /// <summary>A soft, cute snore: rumbling inhale, whistly exhale (~3.2 s, loops seamlessly).</summary>
-    public static byte[] Snore(float volume)
+    private static byte[] SynthSnore(float volume)
     {
         var rng = new Rng(31);
         float dur = 3.2f;

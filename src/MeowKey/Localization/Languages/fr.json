@@ -203,6 +203,12 @@
     "timidity": "À quel point il est craintif",
     "sensesPrivacy": "Le son et les images ne restent qu'un instant en mémoire et ne sont jamais enregistrés ni envoyés. Seules les caractéristiques de votre voix disant son nom sont gardées, pour qu'il le reconnaisse.",
     "installFailed": "Téléchargé, mais le programme d'installation n'a pas pu démarrer.",
-    "openReleases": "Télécharger depuis GitHub"
+    "openReleases": "Télécharger depuis GitHub",
+    "item.rope": "Corde de chanvre",
+    "item.scratcher": "Griffoir",
+    "testMeow": "Jouer un miaou",
+    "soundsFolder": "Ouvrir le dossier des sons",
+    "showFright": "Montre-moi une frayeur",
+    "fearHint": "Il sursaute à un bruit fort (micro), un grand mouvement soudain (caméra) ou le pointeur qui fonce vers son visage. Seulement de temps en temps, jamais pendant une caresse, et de moins en moins à force d'habitude."
   }
 }

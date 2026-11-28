@@ -7,7 +7,7 @@ namespace MeowKey.Core.Roam;
 public enum RoamState : byte { Sit, Walk, Crouch, Air, Land, Lie, Held }
 
 /// <summary>Something the cat does in place.</summary>
-public enum RoamAct : byte { None, Eat, Drink, Litter }
+public enum RoamAct : byte { None, Eat, Drink, Litter, Play, Scratch }
 
 /// <summary>What the roaming cat perceives this frame (screen pixels).</summary>
 public struct RoamSenses
@@ -71,6 +71,8 @@ public struct RoamPose
     public float Arch;
     /// <summary>Sitting side-on: hindquarters down, front legs straight, head free to turn.</summary>
     public float Sit;
+    /// <summary>Up on its hind legs, front paws on a scratching post.</summary>
+    public float Scratch;
 }
 
 /// <summary>
@@ -102,10 +104,10 @@ public sealed class RoamRig
     private float _speed, _phase;
     private float _stateTime, _decide = 4f, _interest, _giveUp, _replan;
     private bool _chasing, _errand;
-    private Spring _front = new(1f, 2.8f), _face = new(1f, 4.5f), _run = new(0f, 2.5f), _move = new(0f, 5f);
+    private Spring _front = new(1f, 2.6f), _face = new(1f, 2.6f), _run = new(0f, 2.5f), _move = new(0f, 5f);
     private Spring _crouch = new(0f, 8f), _lie = new(0f, 0.8f), _pitch = new(0f, 4f, 0.8f), _air = new(0f, 5f);
     private Spring _falling = new(0f, 4f), _squash = new(0f, 5f, 0.3f), _held = new(0f, 4f);
-    private Spring _dip = new(0f, 3f), _litter = new(0f, 3f), _arch = new(0f, 6f, 0.6f), _sit = new(0f, 2.2f, 0.9f);
+    private Spring _dip = new(0f, 3f), _litter = new(0f, 3f), _arch = new(0f, 6f, 0.6f), _sit = new(0f, 2.2f, 0.9f), _scratch = new(0f, 2.4f, 0.85f);
     private bool _faceViewer;
     private float _fearNow;
     private RoamAct _act;
@@ -130,7 +132,7 @@ public sealed class RoamRig
         IsGrounded && State == RoamState.Sit && MathF.Abs(_p.X - spot.X) <= near * _unit && MathF.Abs(_p.Y - spot.Y) <= 4f;
 
     public bool NeedsFullRate =>
-        _act != RoamAct.None || !_arch.IsSettled(0.01f) || !_sit.IsSettled(0.01f) ||
+        _act != RoamAct.None || !_arch.IsSettled(0.01f) || !_sit.IsSettled(0.01f) || !_scratch.IsSettled(0.01f) ||
         State is RoamState.Walk or RoamState.Crouch or RoamState.Air or RoamState.Land or RoamState.Held
         || !_front.IsSettled(0.01f) || !_face.IsSettled(0.01f) || !_move.IsSettled(0.01f) || !_crouch.IsSettled(0.01f)
         || !_air.IsSettled(0.01f) || !_squash.IsSettled(0.01f) || !_held.IsSettled(0.01f) || !_pitch.IsSettled(0.01f);
@@ -642,8 +644,9 @@ public sealed class RoamRig
         // Sitting is side-on, the way a cat sits down after walking; it only turns to face you when
         // carried, in the litter box, or back at its desk.
         bool front = State == RoamState.Held
-                     || State == RoamState.Sit && (_act == RoamAct.Litter || _faceViewer) && _fearNow < 0.3f;
-        _sit.Target = State == RoamState.Sit && !front && !eating && _fearNow < 0.3f && _front.Value < 0.5f ? 1f : 0f;
+                     || State == RoamState.Sit && (_act is RoamAct.Litter or RoamAct.Play || _faceViewer && _act != RoamAct.Scratch) && _fearNow < 0.3f;
+        _scratch.Target = _act == RoamAct.Scratch ? 1f : 0f;
+        _sit.Target = State == RoamState.Sit && !front && !eating && _act != RoamAct.Scratch && _fearNow < 0.3f && _front.Value < 0.5f ? 1f : 0f;
         _arch.Target = _fearNow;
         _dip.Target = eating ? 1f : 0f;
         _litter.Target = _act == RoamAct.Litter ? 1f : 0f;
@@ -665,12 +668,13 @@ public sealed class RoamRig
 
         _front.Step(dt); _face.Step(dt); _move.Step(dt); _run.Step(dt); _crouch.Step(dt); _lie.Step(dt);
         _air.Step(dt); _falling.Step(dt); _pitch.Step(dt); _held.Step(dt); _squash.Step(dt);
-        _dip.Step(dt); _litter.Step(dt); _arch.Step(dt); _sit.Step(dt);
+        _dip.Step(dt); _litter.Step(dt); _arch.Step(dt); _sit.Step(dt); _scratch.Step(dt);
 
         Pose = new RoamPose
         {
             State = State,
-            Front = Math.Clamp(_front.Value, 0f, 1f),
+            // Turning round passes through facing you, so the picture never flips.
+            Front = Math.Clamp(MathF.Max(_front.Value, 0.95f * (1f - MathF.Abs(Math.Clamp(_face.Value, -1f, 1f)))), 0f, 1f),
             Face = Math.Clamp(_face.Value, -1f, 1f),
             GaitPhase = _phase,
             Run = Math.Clamp(_run.Value, 0f, 1f),
@@ -687,6 +691,7 @@ public sealed class RoamRig
             Litter = Math.Clamp(_litter.Value, 0f, 1f),
             Arch = Math.Clamp(_arch.Value, 0f, 1.2f),
             Sit = Math.Clamp(_sit.Value, 0f, 1f),
+            Scratch = Math.Clamp(_scratch.Value, 0f, 1f),
         };
     }
 

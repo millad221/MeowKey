@@ -203,6 +203,12 @@
     "timidity": "胆小程度",
     "sensesPrivacy": "声音和画面只在内存中停留片刻，绝不会被保存或发送。只会保留你说它名字时的声音特征，以便它认出来。",
     "installFailed": "已下载，但无法启动安装程序。",
-    "openReleases": "改从 GitHub 下载"
+    "openReleases": "改从 GitHub 下载",
+    "item.rope": "麻绳玩具",
+    "item.scratcher": "猫抓柱",
+    "testMeow": "播放喵声",
+    "soundsFolder": "打开声音文件夹",
+    "showFright": "演示受惊",
+    "fearHint": "听到巨响（麦克风）、看到突然的大动作（摄像头）或指针猛冲向它的脸时会受惊。只是偶尔，抚摸时绝不会，习惯后也会越来越少。"
   }
 }

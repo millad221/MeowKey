@@ -83,6 +83,9 @@ internal sealed partial class CatApp
         _teachSeconds = 0f;
     }
 
+    /// <summary>Shows a fright right away, whatever the rules say.</summary>
+    public void ShowFright() => _mood.Scare(1f, 0f, force: true);
+
     public void ForgetName()
     {
         _teaching = null;

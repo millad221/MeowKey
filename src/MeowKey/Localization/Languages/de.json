@@ -203,6 +203,12 @@
     "timidity": "Wie schreckhaft",
     "sensesPrivacy": "Ton und Bild bleiben nur kurz im Speicher und werden nie gespeichert oder gesendet. Nur die Merkmale deiner Stimme beim Rufen ihres Namens werden behalten, damit sie ihn erkennt.",
     "installFailed": "Heruntergeladen, aber das Installationsprogramm ließ sich nicht starten.",
-    "openReleases": "Stattdessen von GitHub laden"
+    "openReleases": "Stattdessen von GitHub laden",
+    "item.rope": "Hanfseil",
+    "item.scratcher": "Kratzbaum",
+    "testMeow": "Miau abspielen",
+    "soundsFolder": "Sounds-Ordner öffnen",
+    "showFright": "Zeig mir einen Schreck",
+    "fearHint": "Er erschrickt bei einem lauten Knall (Mikrofon), einer plötzlichen großen Bewegung (Kamera) oder wenn der Zeiger auf sein Gesicht zuschießt. Nur ab und zu, nie beim Streicheln, und weniger, wenn er sich daran gewöhnt."
   }
 }

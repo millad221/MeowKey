@@ -29,18 +29,43 @@ internal sealed partial class CatRenderer
     /// <param name="paws">The sitting cat's front paws; null keeps them resting.</param>
     public void DrawRoam(in CatPose cat, in RoamPose rp, Matrix3x2 world, Particles? particles, RoamPaws? paws = null)
     {
-        // Turning between the front and side views squashes the drawing through a narrow sliver.
-        if (rp.Front >= 0.5f)
+        // Turning (side ↔ front, or left ↔ right) cross-fades the views, a little narrower mid-turn,
+        // instead of flipping the picture: it reads as the cat turning round, not a card flipping.
+        float front = Ease((rp.Front - 0.15f) / 0.7f);
+        float right = Ease((rp.Face + 0.45f) / 0.9f);
+        float side = 1f - front;
+        float squeeze = 0.82f + 0.18f * MathF.Abs(2f * front - 1f);
+        float reverse = 0.82f + 0.18f * MathF.Abs(2f * right - 1f);
+        var c = cat;
+        var p = rp;
+        bool frontLeads = front >= 0.5f, rightLeads = right >= 0.5f;
+
+        void Faded(float alpha, Action draw)
         {
-            float sx = MathF.Max(0.1f, 2f * rp.Front - 1f);
-            DrawFrontSit(cat, rp, Matrix3x2.CreateScale(sx, 1f) * world, world, particles, paws);
+            if (alpha <= 0.004f) return;
+            if (alpha >= 0.996f) { draw(); return; }
+            var ctx = _gpu.Ctx;
+            var saved = ctx.Transform;
+            ctx.Transform = Matrix3x2.Identity;
+            ctx.PushLayer(new LayerParameters1
+            {
+                ContentBounds = LayerBounds, MaskAntialiasMode = AntialiasMode.PerPrimitive,
+                MaskTransform = Matrix3x2.Identity, Opacity = alpha, LayerOptions = LayerOptions1.None,
+            }, null!);
+            ctx.Transform = saved;
+            draw();
+            ctx.PopLayer();
         }
-        else
-        {
-            float turn = MathF.Max(0.1f, 1f - 2f * rp.Front);
-            float face = MathF.Abs(rp.Face) < 0.1f ? (rp.Face < 0f ? -0.1f : 0.1f) : rp.Face;
-            DrawSide(cat, rp, face * turn, world, particles);
-        }
+
+        Faded(side * right, () => DrawSide(c, p, squeeze * reverse, world, !frontLeads && rightLeads ? particles : null));
+        Faded(side * (1f - right), () => DrawSide(c, p, -squeeze * reverse, world, !frontLeads && !rightLeads ? particles : null));
+        Faded(front, () => DrawFrontSit(c, p, Matrix3x2.CreateScale(squeeze, 1f) * world, world, frontLeads ? particles : null, paws));
+    }
+
+    private static float Ease(float x)
+    {
+        x = Math.Clamp(x, 0f, 1f);
+        return x * x * (3f - 2f * x);
     }
 
     private void DrawFrontSit(in CatPose cat, in RoamPose rp, Matrix3x2 w, Matrix3x2 plain, Particles? particles, RoamPaws? paws)
@@ -82,7 +107,7 @@ internal sealed partial class CatRenderer
     private void DrawSide(in CatPose cat, in RoamPose rp, float sx, Matrix3x2 plain, Particles? particles)
     {
         var ctx = _gpu.Ctx;
-        var w = Matrix3x2.CreateScale(sx, 1f) * plain;
+        var w = Matrix3x2.CreateScale(sx * RoamFigure.SideScale, RoamFigure.SideScale) * plain;
         var f = RoamFigure.Side(rp, _look.BodyWidth);
 
         // The tail chain grows toward +x; mirrored, it trails behind the rump.
@@ -114,7 +139,7 @@ internal sealed partial class CatRenderer
         DrawHead(head, toNeck * Matrix3x2.CreateTranslation(f.Neck) * w);
 
         if (particles is not null)
-            DrawParticles(particles, toNeck * Matrix3x2.CreateTranslation(new Vector2(f.Neck.X * sx, f.Neck.Y)) * plain);
+            DrawParticles(particles, toNeck * Matrix3x2.CreateTranslation(new Vector2(f.Neck.X * sx, f.Neck.Y) * RoamFigure.SideScale) * plain);
     }
 
     private void DrawSideLeg(in SideLeg l, bool far, Matrix3x2 w)

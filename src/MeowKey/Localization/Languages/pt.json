@@ -203,6 +203,12 @@
     "timidity": "Quão medroso ele é",
     "sensesPrivacy": "Som e imagens ficam só um instante na memória e nunca são salvos nem enviados. Só as características da sua voz dizendo o nome dele são guardadas, para que ele o reconheça.",
     "installFailed": "Baixado, mas não foi possível iniciar o instalador.",
-    "openReleases": "Baixar pelo GitHub"
+    "openReleases": "Baixar pelo GitHub",
+    "item.rope": "Corda de cânhamo",
+    "item.scratcher": "Arranhador",
+    "testMeow": "Tocar miado",
+    "soundsFolder": "Abrir pasta de sons",
+    "showFright": "Mostre um susto",
+    "fearHint": "Ele se assusta com um barulho alto (microfone), um movimento grande e repentino (câmera) ou o ponteiro disparando em direção ao rosto. Só de vez em quando, nunca enquanto você faz carinho, e menos quando se acostuma."
   }
 }

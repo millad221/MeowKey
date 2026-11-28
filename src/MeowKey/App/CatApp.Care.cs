@@ -34,7 +34,7 @@ internal sealed unsafe partial class CatApp : IItemHost
     private bool _visiting, _goingHome;
     private Vector2 _deskFeet;
     private Need? _wish;
-    private float _wishAlpha, _itemPpu;
+    private float _wishAlpha, _itemPpu, _actStart, _ropeWiggle;
 
     public CatNeeds Needs => _needs;
     public IReadOnlyList<ItemWindow> Items => _items;
@@ -43,7 +43,7 @@ internal sealed unsafe partial class CatApp : IItemHost
     {
         _careArt = new CareArt(_gpu);
         _gpu.DeviceRecreated += () => { _careArt.Dispose(); _careArt = new CareArt(_gpu); RenderItems(); };
-        for (int i = 0; i < 4; i++) _needs[(Need)i] = _s.NeedLevels[i];
+        for (int i = 0; i < CatNeeds.Count; i++) _needs[(Need)i] = _s.NeedLevels[i];
         foreach (var item in _s.Items) _items.Add(new ItemWindow(item, this));
         ScanForCare();
         _itemPpu = ItemPpu;
@@ -69,10 +69,13 @@ internal sealed unsafe partial class CatApp : IItemHost
         RECT work;
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
         float ppu = ItemPpu;
-        float x = Math.Clamp((b.Left + b.Right) / 2f - (140f + 140f * (int)kind) * ppu * 1.4f, work.Left + 80f * ppu, work.Right - 80f * ppu);
+        float x = Math.Clamp((b.Left + b.Right) / 2f - (140f + 140f * ((int)kind % 3)) * ppu * 1.4f - ((int)kind / 3) * 70f * ppu,
+                             work.Left + 80f * ppu, work.Right - 80f * ppu);
         var item = new CareItem { Kind = kind, X = x, Y = work.Top + 40f };
         _s.Items.Add(item);
         var w = new ItemWindow(item, this) { FallSpeed = 0f };
+        // A new toy is tried out right away.
+        if (CareItem.IsToy(kind)) _needs[CareItem.NeedOf(kind)] = 1f;
         _items.Add(w);
         RenderItem(w);
         _window.SetTopMost(_s.TopMost);
@@ -99,7 +102,18 @@ internal sealed unsafe partial class CatApp : IItemHost
         SaveCare();
     }
 
-    public void ItemClicked(ItemWindow w) => RefillItem(w.Item.Kind);
+    /// <summary>Clicking a bowl refills it; clicking a toy invites the cat to come and use it.</summary>
+    public void ItemClicked(ItemWindow w)
+    {
+        if (!CareItem.IsToy(w.Item.Kind))
+        {
+            RefillItem(w.Item.Kind);
+            return;
+        }
+        _needs[CareItem.NeedOf(w.Item.Kind)] = 1f;
+        if (w.Item.Kind == ItemKind.Rope) _ropeWiggle = 0.8f;
+        _fullRate = true;
+    }
 
     public void ItemHover(ItemWindow w, bool hover) => RenderItem(w, hover);
 
@@ -107,8 +121,9 @@ internal sealed unsafe partial class CatApp : IItemHost
     {
         var r = w.Bounds();
         float ppu = ItemPpu;
-        w.Item.X = r.Left + CareArt.ItemAnchor.X * ppu;
-        w.Item.Y = r.Top + CareArt.ItemAnchor.Y * ppu;
+        var anchor = CareArt.AnchorOf(w.Item.Kind);
+        w.Item.X = r.Left + anchor.X * ppu;
+        w.Item.Y = r.Top + anchor.Y * ppu;
         w.Owner = 0;
         w.FallSpeed = 0f;
         _lastCareScan = double.NegativeInfinity;
@@ -119,7 +134,8 @@ internal sealed unsafe partial class CatApp : IItemHost
     {
         nint menu = CreatePopupMenu();
         uint rtl = Strings.Rtl ? MFT_RIGHTORDER | MFT_RIGHTJUSTIFY : 0;
-        AppendMenuW(menu, rtl | MF_STRING, IdItemRefill, Strings.T(w.Item.Kind == ItemKind.Litter ? "cleanLitter" : "refill"));
+        if (!CareItem.IsToy(w.Item.Kind))
+            AppendMenuW(menu, rtl | MF_STRING, IdItemRefill, Strings.T(w.Item.Kind == ItemKind.Litter ? "cleanLitter" : "refill"));
         AppendMenuW(menu, rtl | MF_STRING, IdItemRemove, Strings.T("removeItem"));
         SetForegroundWindow(_window.Handle);
         int cmd = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | (Strings.Rtl ? TPM_LAYOUTRTL : 0), x, y, 0, _window.Handle, 0);
@@ -134,12 +150,13 @@ internal sealed unsafe partial class CatApp : IItemHost
         foreach (var w in _items) RenderItem(w);
     }
 
-    private void RenderItem(ItemWindow w, bool hover = false)
+    private void RenderItem(ItemWindow w, bool hover = false, float play = 0f)
     {
         float ppu = ItemPpu;
-        int pw = (int)MathF.Ceiling(CareArt.ItemWidth * ppu), ph = (int)MathF.Ceiling(CareArt.ItemHeight * ppu);
-        var world = Matrix3x2.CreateTranslation(CareArt.ItemAnchor) * Matrix3x2.CreateScale(ppu);
-        var px = _gpu.RenderToPixels(pw, ph, _ => _careArt.DrawItem(w.Item.Kind, w.Item.Level, world, hover), out int stride);
+        var size = CareArt.SizeOf(w.Item.Kind);
+        int pw = (int)MathF.Ceiling(size.X * ppu), ph = (int)MathF.Ceiling(size.Y * ppu);
+        var world = Matrix3x2.CreateTranslation(CareArt.AnchorOf(w.Item.Kind)) * Matrix3x2.CreateScale(ppu);
+        var px = _gpu.RenderToPixels(pw, ph, _ => _careArt.DrawItem(w.Item.Kind, w.Item.Level, world, hover, play), out int stride);
         var (x, y) = ItemTopLeft(w);
         w.Show(px, stride, pw, ph, x, y);
     }
@@ -147,12 +164,13 @@ internal sealed unsafe partial class CatApp : IItemHost
     private (int x, int y) ItemTopLeft(ItemWindow w)
     {
         float ppu = ItemPpu;
-        return ((int)MathF.Round(w.Item.X - CareArt.ItemAnchor.X * ppu), (int)MathF.Round(w.Item.Y - CareArt.ItemAnchor.Y * ppu));
+        var anchor = CareArt.AnchorOf(w.Item.Kind);
+        return ((int)MathF.Round(w.Item.X - anchor.X * ppu), (int)MathF.Round(w.Item.Y - anchor.Y * ppu));
     }
 
     private void SaveCare()
     {
-        for (int i = 0; i < 4; i++) _s.NeedLevels[i] = _needs[(Need)i];
+        for (int i = 0; i < CatNeeds.Count; i++) _s.NeedLevels[i] = _needs[(Need)i];
         SaveSettings();
         _settingsWindow?.Refresh();
     }
@@ -241,6 +259,7 @@ internal sealed unsafe partial class CatApp : IItemHost
     private void UpdateCare(float dt, double now)
     {
         UpdateItems(dt, now);
+        UpdateRopeWiggle(dt);
         _needs.Update(dt, Petted || _mood.IsPurring, _s.NeedsPace);
         if (now - _lastNeedsSave > 60) { _lastNeedsSave = now; SaveCare(); }
 
@@ -320,7 +339,9 @@ internal sealed unsafe partial class CatApp : IItemHost
         if (_errandItem is not { } w) return null;
         var it = w.Item;
         float ppu = ItemPpu;
-        return it.Kind == ItemKind.Litter ? new Vector2(it.X, it.Y) : new Vector2(it.X - _approachSide * 50f * ppu, it.Y);
+        // Beside a bowl with its head over it, in the litter box, sitting next to the rope, or up against the post.
+        float off = it.Kind switch { ItemKind.Litter => 0f, ItemKind.Rope => 85f, ItemKind.Scratcher => 52f, _ => 62f };
+        return new Vector2(it.X - _approachSide * off * ppu, it.Y);
     }
 
     /// <summary>Called by the roaming frame: steer to the errand, act there, then go home.</summary>
@@ -338,7 +359,7 @@ internal sealed unsafe partial class CatApp : IItemHost
         {
             // Back at the desk: sit down facing you in its place, then the desk takes over.
             bool there = _roam.IsGrounded && _roam.State == RoamState.Sit && MathF.Abs(_roam.Feet.X - at.X) < 10f * _window.PixelsPerUnit;
-            s.FaceViewer = there;
+            s.FaceViewer |= there;
             if (there && _roam.Pose.Front > 0.97f)
             {
                 _goingHome = false;
@@ -358,20 +379,29 @@ internal sealed unsafe partial class CatApp : IItemHost
         }
         if (_act == RoamAct.None && _roam.IsAt(at, 10f))
         {
-            _act = w.Item.Kind switch { ItemKind.Food => RoamAct.Eat, ItemKind.Water => RoamAct.Drink, _ => RoamAct.Litter };
-            _actLeft = w.Item.Kind == ItemKind.Litter ? 5f : 6f;
+            _act = w.Item.Kind switch
+            {
+                ItemKind.Food => RoamAct.Eat, ItemKind.Water => RoamAct.Drink, ItemKind.Rope => RoamAct.Play,
+                ItemKind.Scratcher => RoamAct.Scratch, _ => RoamAct.Litter,
+            };
+            _actLeft = w.Item.Kind switch { ItemKind.Litter => 5f, ItemKind.Rope => 8f, ItemKind.Scratcher => 5f, _ => 6f };
+            _actStart = (float)_clock.Elapsed.TotalSeconds;
         }
         if (_act != RoamAct.None)
         {
             s.Act = _act;
             s.FaceX = w.Item.X;
             _actLeft -= dt;
+            // The rope jumps about while it's being batted.
+            if (_act == RoamAct.Play) RenderItem(w, play: (float)_clock.Elapsed.TotalSeconds - _actStart + 0.01f);
             if (_actLeft <= 0f)
             {
                 var item = w.Item;
                 item.Level = MathF.Max(0f, item.Level - CareItem.UseCost(item.Kind));
                 RenderItem(w);
                 _needs.Satisfy(CareItem.NeedOf(item.Kind));
+                // A good wash after a meal or a drink.
+                if (item.Kind is ItemKind.Food or ItemKind.Water) _mood.Groom();
                 _act = RoamAct.None;
                 _errand = null;
                 _errandItem = null;
@@ -388,8 +418,34 @@ internal sealed unsafe partial class CatApp : IItemHost
         RoamAct.Eat => o with { MouthOpen = 0.12f + 0.12f * MathF.Max(0f, MathF.Sin(t * 9f)), LidFloor = MathF.Max(o.LidFloor, 0.45f), Paw = null },
         RoamAct.Drink => o with { Tongue = 0.4f + 0.6f * MathF.Max(0f, MathF.Sin(t * 13f)), MouthOpen = 0.2f, LidFloor = MathF.Max(o.LidFloor, 0.55f), Paw = null },
         RoamAct.Litter => o with { LidFloor = MathF.Max(o.LidFloor, 0.3f), EarBack = 0.2f, Paw = null },
+        RoamAct.Scratch => o with { LidFloor = MathF.Max(o.LidFloor, 0.45f), Happy = 0.3f, TailSway = 1.4f, Paw = null },
+        RoamAct.Play => PlayMood(o, t),
         _ => o,
     };
+
+    /// <summary>Batting at the rope: eyes wide, ears up, one paw after the other swiping down beside it.</summary>
+    private Core.Behavior.ActivityOutput PlayMood(Core.Behavior.ActivityOutput o, float t)
+    {
+        float side = _approachSide;                                // the rope is on this side of the cat
+        var hand = side > 0f ? Core.Desk.Hand.Left : Core.Desk.Hand.Right;
+        float swipe = MathF.Sin(t * 7f);
+        var target = new Vector2(side * (62f + 8f * swipe), 146f - 46f * MathF.Max(0f, swipe));
+        return o with
+        {
+            Paw = new Core.Behavior.PawRequest(hand, target, 0.8f, InFront: true),
+            DilationBoost = 1f, EarPerk = 1f, TailSway = 2.5f, TailSpeed = 3.5f, Gaze = new Vector2(side * 60f, 120f),
+        };
+    }
+
+    /// <summary>The rope gives a little jump when clicked, as an invitation to play.</summary>
+    private void UpdateRopeWiggle(float dt)
+    {
+        if (_ropeWiggle <= 0f) return;
+        _ropeWiggle -= dt;
+        if (_items.FirstOrDefault(i => i.Item.Kind == ItemKind.Rope) is { } rope)
+            RenderItem(rope, play: _ropeWiggle > 0f ? 0.8f - _ropeWiggle + 0.01f : 0f);
+        _fullRate = true;
+    }
 
     /// <summary>The thought bubble near the head, in the frame's own units.</summary>
     private void DrawWish(Vector2 head, float side, Matrix3x2 world)

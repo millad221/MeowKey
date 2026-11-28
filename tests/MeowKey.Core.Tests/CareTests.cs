@@ -17,10 +17,36 @@ public class CareTests
         Assert.True(n.IsPressing(Need.Food));
         Assert.True(n.IsPressing(Need.Water));
         Assert.False(n.IsPressing(Need.Litter));
-        Assert.Equal(Need.Water, n.MostPressing()); // thirst comes fastest
+        Assert.Equal(Need.Water, n.MostPressing()); // thirst and the wish to play are both at full
         n.Satisfy(Need.Water);
+        Assert.Equal(Need.Play, n.MostPressing());
+        n.Satisfy(Need.Play);
+        Assert.Equal(Need.Scratch, n.MostPressing());
+        n.Satisfy(Need.Scratch);
         Assert.Equal(Need.Food, n.MostPressing());
         Assert.Null(n.MostPressing(k => k != Need.Food));
+    }
+
+    [Fact]
+    public void Toys_NeverRunOut_AndAnswerTheirOwnNeeds()
+    {
+        var rope = new CareItem { Kind = ItemKind.Rope, Level = 0f };
+        var post = new CareItem { Kind = ItemKind.Scratcher, Level = 0f };
+        Assert.True(rope.Usable);
+        Assert.True(post.Usable);
+        Assert.Equal(Need.Play, CareItem.NeedOf(ItemKind.Rope));
+        Assert.Equal(Need.Scratch, CareItem.NeedOf(ItemKind.Scratcher));
+        Assert.False(new CareItem { Kind = ItemKind.Food, Level = 0f }.Usable);
+    }
+
+    [Fact]
+    public void OldSettings_WithFourNeeds_GrowToAll()
+    {
+        var s = new MeowKey.Core.Settings.AppSettings { NeedLevels = [0.1f, 0.2f, 0.3f, 0.4f] };
+        s.Sanitize();
+        Assert.Equal(CatNeeds.Count, s.NeedLevels.Length);
+        Assert.Equal(0.4f, s.NeedLevels[3]);
+        Assert.Equal(0f, s.NeedLevels[5]);
     }
 
     [Fact]

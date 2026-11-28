@@ -203,6 +203,12 @@
     "timidity": "Lo asustadizo que es",
     "sensesPrivacy": "El sonido y las imágenes solo están un instante en memoria y nunca se guardan ni se envían. Solo se guardan los rasgos de tu voz al decir su nombre, para que pueda reconocerlo.",
     "installFailed": "Se descargó, pero no se pudo iniciar el instalador.",
-    "openReleases": "Descargar desde GitHub"
+    "openReleases": "Descargar desde GitHub",
+    "item.rope": "Cuerda de cáñamo",
+    "item.scratcher": "Rascador",
+    "testMeow": "Reproducir maullido",
+    "soundsFolder": "Abrir carpeta de sonidos",
+    "showFright": "Muéstrame un susto",
+    "fearHint": "Se asusta con un ruido fuerte (micrófono), un movimiento grande y repentino (cámara) o el puntero lanzándose hacia su cara. Solo de vez en cuando, nunca mientras lo acaricias, y menos cuando se acostumbra."
   }
 }

@@ -22,7 +22,7 @@ public sealed class AppSettings
     public bool LeftHanded { get; set; }
     /// <summary>Resource meter (fps / CPU / RAM) above the cat.</summary>
     public bool ShowPerf { get; set; }
-    public bool Sounds { get; set; }
+    public bool Sounds { get; set; } = true;
     public float Volume { get; set; } = 0.6f;
     /// <summary>Seconds without input before getting sleepy; 0 = never.</summary>
     public float SleepyDelay { get; set; } = 30f;
@@ -55,7 +55,7 @@ public sealed class AppSettings
     /// <summary>Bowls and the litter box on the screen.</summary>
     public List<CareItem> Items { get; set; } = new();
     /// <summary>Food, water, litter and love, 0..1 (kept between runs).</summary>
-    public float[] NeedLevels { get; set; } = new float[4];
+    public float[] NeedLevels { get; set; } = new float[CatNeeds.Count];
     /// <summary>The cat's name (used when teaching it to recognise its name).</summary>
     public string PetName { get; set; } = "";
     /// <summary>Listen through the microphone: its name being called, sudden bangs.</summary>
@@ -93,8 +93,13 @@ public sealed class AppSettings
         Items ??= new();
         Items.RemoveAll(i => i is null || !float.IsFinite(i.X) || !float.IsFinite(i.Y));
         foreach (var i in Items) i.Level = float.IsFinite(i.Level) ? Math.Clamp(i.Level, 0f, 1f) : 1f;
-        if (NeedLevels is not { Length: 4 }) NeedLevels = new float[4];
-        for (int k = 0; k < 4; k++) NeedLevels[k] = float.IsFinite(NeedLevels[k]) ? Math.Clamp(NeedLevels[k], 0f, 1f) : 0f;
+        if (NeedLevels is not { Length: CatNeeds.Count })
+        {
+            var grown = new float[CatNeeds.Count];
+            if (NeedLevels is not null) Array.Copy(NeedLevels, grown, Math.Min(NeedLevels.Length, grown.Length));
+            NeedLevels = grown;
+        }
+        for (int k = 0; k < CatNeeds.Count; k++) NeedLevels[k] = float.IsFinite(NeedLevels[k]) ? Math.Clamp(NeedLevels[k], 0f, 1f) : 0f;
     }
 
     public AppSettings Clone()

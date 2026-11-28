@@ -12,9 +12,14 @@ namespace MeowKey.Rendering;
 /// </summary>
 internal sealed class CareArt : IDisposable
 {
-    public const float ItemWidth = 130f, ItemHeight = 76f;
+    /// <summary>Window size of an item (units); the scratching post is tall.</summary>
+    public static Vector2 SizeOf(ItemKind k) => k == ItemKind.Scratcher ? new(130f, 176f) : new(130f, 76f);
+
     /// <summary>Where the bottom centre of an item sits inside its window (units).</summary>
-    public static readonly Vector2 ItemAnchor = new(65f, 70f);
+    public static Vector2 AnchorOf(ItemKind k) => k == ItemKind.Scratcher ? new(65f, 170f) : new(65f, 70f);
+
+    private static readonly RgbaColor Rope = RgbaColor.FromHex("#CFAE72"), RopeDark = RgbaColor.FromHex("#9E7C47");
+    private static readonly RgbaColor Wood = RgbaColor.FromHex("#9C7D63"), Sisal = RgbaColor.FromHex("#DCC08A"), SisalDark = RgbaColor.FromHex("#B89A62");
 
     private static readonly RgbaColor FoodBowl = RgbaColor.FromHex("#E8606A"), WaterBowl = RgbaColor.FromHex("#4F86F7");
     private static readonly RgbaColor Kibble = RgbaColor.FromHex("#B9773F"), Kibble2 = RgbaColor.FromHex("#8F5528");
@@ -46,12 +51,67 @@ internal sealed class CareArt : IDisposable
     }
 
     /// <param name="world">Item units (bottom centre at the origin) → pixels.</param>
-    public void DrawItem(ItemKind kind, float level, Matrix3x2 world, bool hover = false)
+    /// <param name="play">Seconds into a play session with the rope (it swings and wiggles); 0 = still.</param>
+    public void DrawItem(ItemKind kind, float level, Matrix3x2 world, bool hover = false, float play = 0f)
     {
         _ctx.Transform = world;
-        _ctx.FillEllipse(new Ellipse(new Vector2(0, -1), kind == ItemKind.Litter ? 60f : 46f, 5f), B(new RgbaColor(0, 0, 0), 0.14f));
-        if (kind == ItemKind.Litter) DrawLitter(level, world, hover);
-        else DrawBowl(kind, level, hover);
+        _ctx.FillEllipse(new Ellipse(new Vector2(0, -1), kind is ItemKind.Litter ? 60f : kind == ItemKind.Scratcher ? 52f : 46f, 5f),
+                         B(new RgbaColor(0, 0, 0), 0.14f));
+        switch (kind)
+        {
+            case ItemKind.Litter: DrawLitter(level, world, hover); break;
+            case ItemKind.Rope: DrawRope(play, hover); break;
+            case ItemKind.Scratcher: DrawScratcher(hover); break;
+            default: DrawBowl(kind, level, hover); break;
+        }
+    }
+
+    /// <summary>A knotted hemp rope lying on the ground; batted about, it wiggles and jumps.</summary>
+    private void DrawRope(float play, bool hover)
+    {
+        var col = hover ? Rope.Mix(White, 0.12f) : Rope;
+        float amp = play > 0f ? 5f + 4f * MathF.Sin(play * 9f) : 3f;
+        float lift = play > 0f ? 6f * MathF.Max(0f, MathF.Sin(play * 6.5f)) : 0f;
+        var pts = new Vector2[13];
+        for (int i = 0; i < pts.Length; i++)
+        {
+            float x = -46f + 92f * i / (pts.Length - 1);
+            pts[i] = new Vector2(x, -9f - lift * MathF.Sin(MathF.PI * i / (pts.Length - 1)) + amp * MathF.Sin(x * 0.09f + play * 7f));
+        }
+        using (var g = D2DPath.ToGeometry(_factory, PathData.SmoothOpen(pts), filled: false))
+        using (var round = _factory.CreateStrokeStyle(new StrokeStyleProperties1 { StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round }, Array.Empty<float>()))
+        {
+            _ctx.DrawGeometry(g, B(col.Darker(0.15f)), 13f, round);
+            _ctx.DrawGeometry(g, B(col), 10.5f, round);
+        }
+        // The twist of the strands.
+        for (int i = 1; i < pts.Length - 1; i++)
+        {
+            var c = pts[i];
+            _ctx.DrawLine(c + new Vector2(-2.5f, -4f), c + new Vector2(2.5f, 4f), B(RopeDark, 0.7f), 1.6f);
+        }
+        // Knots and frayed ends.
+        foreach (var end in new[] { (pts[0], -1f), (pts[^1], 1f) })
+        {
+            var (p, side) = end;
+            for (int k = -1; k <= 1; k++)
+                _ctx.DrawLine(p + new Vector2(side * 6f, k * 3f), p + new Vector2(side * 14f, k * 4.5f + 2f), B(RopeDark), 1.8f);
+            _ctx.FillEllipse(new Ellipse(p, 9f, 8f), B(col.Darker(0.08f)));
+            _ctx.DrawLine(p + new Vector2(-4f, -5f), p + new Vector2(4f, 5f), B(RopeDark, 0.8f), 1.6f);
+        }
+    }
+
+    /// <summary>A sisal-wrapped scratching post on a wooden base.</summary>
+    private void DrawScratcher(bool hover)
+    {
+        var sisal = hover ? Sisal.Mix(White, 0.12f) : Sisal;
+        Fill(Rounded(-52, -14, 52, 0, 5), Wood);
+        _ctx.FillRectangle(new Rect(-50, -14, 100, 3), B(White, 0.18f));
+        Fill(Rounded(-14, -156, 14, -12, 3), sisal);
+        for (float y = -150; y < -14; y += 8f)
+            _ctx.DrawLine(new Vector2(-13, y + 3), new Vector2(13, y - 2), B(SisalDark, 0.75f), 1.5f);
+        _ctx.FillRectangle(new Rect(-14, -156, 5, 144), B(White, 0.15f));
+        Fill(Rounded(-26, -166, 26, -154, 4), Wood);
     }
 
     private void DrawBowl(ItemKind kind, float level, bool hover)

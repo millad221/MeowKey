@@ -105,7 +105,8 @@ public sealed class ActivityMachine
     private const float FearTime = 2.8f, CallTime = 3.4f, WaveTime = 1.8f, UppiesTime = 1.4f;
     private float _fear = -1f, _fearPeak, _fearCooldown, _fearSide = 1f;
     private readonly Queue<float> _scares = new();
-    private float _called = -1f, _wave = -1f, _uppies = -1f;
+    private float _called = -1f, _wave = -1f, _uppies = -1f, _lastGroom = -60f;
+    private float? _prevCursorDist;
 
     public ActivityMachine(uint seed) => _rng = new Rng(seed);
 
@@ -139,10 +140,11 @@ public sealed class ActivityMachine
     /// halves the chance, and after one there is a calm spell.
     /// </summary>
     /// <returns>True if the cat got frightened.</returns>
-    public bool Scare(float strength, float fromSide = 0f)
+    /// <param name="force">Skip the rules (to show the user what a fright looks like).</param>
+    public bool Scare(float strength, float fromSide = 0f, bool force = false)
     {
         while (_scares.Count > 0 && _clock - _scares.Peek() > 300f) _scares.Dequeue();
-        if (!CanBeScared || _fearCooldown > 0f || State == Activity.Petted || _petTime > 0f) return false;
+        if (!force && (!CanBeScared || _fearCooldown > 0f || State == Activity.Petted || _petTime > 0f)) return false;
         float habituation = MathF.Pow(0.5f, _scares.Count);
         float mood = State switch
         {
@@ -152,7 +154,7 @@ public sealed class ActivityMachine
             _ => 0.7f,
         };
         _scares.Enqueue(_clock);
-        if (!_rng.Chance(Math.Clamp(strength, 0f, 1f) * habituation * mood * Timidity)) return false;
+        if (!force && !_rng.Chance(Math.Clamp(strength, 0f, 1f) * habituation * mood * Timidity)) return false;
 
         _fear = 0f;
         _fearPeak = Math.Clamp(strength, 0.45f, 1f);
@@ -180,6 +182,13 @@ public sealed class ActivityMachine
         else if (State is not (Activity.Active or Activity.Petted)) Enter(Activity.Active);
         _called = 0f;
         _meow = true;
+    }
+
+    /// <summary>Washes itself now (after eating, after a nap), unless it's busy being petted or asleep.</summary>
+    public void Groom()
+    {
+        if (State is Activity.Asleep or Activity.Sleepy or Activity.Petted) return;
+        Enter(Activity.Grooming);
     }
 
     /// <summary>A hand waved at it (camera): it waves a paw back.</summary>
@@ -213,7 +222,11 @@ public sealed class ActivityMachine
         State = s;
         _stateTime = 0f;
         if (s == Activity.Sleepy) _nextYawn = 1f;
-        if (s == Activity.Grooming) _groomHand = MouseHand == Hand.Left ? Hand.Right : Hand.Left;
+        if (s == Activity.Grooming)
+        {
+            _groomHand = MouseHand == Hand.Left ? Hand.Right : Hand.Left;
+            _lastGroom = _clock;
+        }
     }
 
     public void Update(float dt, bool input, bool petHeld) =>
@@ -236,7 +249,8 @@ public sealed class ActivityMachine
                 Enter(Activity.Waking);
                 _meow = true;
             }
-            else if (State is Activity.Idle or Activity.Daydream or Activity.Grooming)
+            // Just moving the mouse doesn't interrupt a wash; typing or clicking does.
+            else if (State is Activity.Idle or Activity.Daydream || State == Activity.Grooming && (s.KeysPressed > 0 || s.Clicks > 0))
             {
                 if (s.Clicks > 0 && wasIdleLong) _startle = 0f; // a sudden click out of the blue
                 Enter(Activity.Active);
@@ -266,6 +280,8 @@ public sealed class ActivityMachine
             case Activity.Active:
                 if (ShouldBeSleepy()) Enter(Activity.Sleepy);
                 else if (_idle > IdleAfter) Enter(Activity.Idle);
+                // Now and then a wash even while you work (not while you type fast).
+                else if (_clock - _lastGroom > 75f && _excitement < 0.3f && _keyTimes.Count == 0 && _rng.Chance(dt / 90f)) Enter(Activity.Grooming);
                 break;
             case Activity.Idle:
                 if (ShouldBeSleepy()) Enter(Activity.Sleepy);
@@ -349,6 +365,9 @@ public sealed class ActivityMachine
         if (s.Cursor is { } c && awake)
         {
             float dist = c.Length();
+            // The pointer dashing straight at its face can make it jump.
+            if (_prevCursorDist is { } pd && dt > 0f && (pd - dist) / dt > 2400f && dist < 110f) Scare(0.6f, c.X);
+            _prevCursorDist = dist;
             // Curious: the pointer rests near the face.
             if (dist < 220f && _cursorSpeed < 40f) _curiousTime += dt;
             else

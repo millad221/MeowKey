@@ -203,6 +203,12 @@
     "timidity": "How timid",
     "sensesPrivacy": "Sound and pictures stay in memory for a moment and are never saved or sent. Only the features of your voice saying its name are kept, so it can recognise it.",
     "installFailed": "Downloaded, but the installer couldn't be started.",
-    "openReleases": "Download from GitHub instead"
+    "openReleases": "Download from GitHub instead",
+    "item.rope": "Hemp rope",
+    "item.scratcher": "Scratching post",
+    "testMeow": "Play meow",
+    "soundsFolder": "Open sounds folder",
+    "showFright": "Show me a fright",
+    "fearHint": "It startles at a loud bang (microphone), a sudden big movement (camera) or the pointer dashing at its face. Only now and then, never while you pet it, and less as it gets used to it."
   }
 }
