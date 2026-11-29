@@ -101,7 +101,22 @@ Every release is also scanned for viruses on the build machine, with Microsoft D
 ### Antivirus results for the latest release
 
 <!-- scan-results:start -->
-The results of the next release appear here automatically.
+**[MeowKey 1.6.0](https://github.com/millad221/MeowKey/releases/tag/v1.6.0)**
+
+Scanned by Microsoft Defender with signatures 1.463.522.0, updated just before the scan (2026-11-29 08:18 UTC).
+
+| File | Result |
+|---|---|
+| MeowKey.exe | no threats found |
+| MeowKey-Setup.exe | no threats found |
+
+
+Also checked by about 70 antivirus engines on VirusTotal:
+
+| File | Result | Report |
+|---|---|---|
+| MeowKey-Setup.exe | 4 of 68 engines flagged it | [full report](https://www.virustotal.com/gui/file/fbd9eea8075e14a54b3c12ff5ea162755f4192ed3071e1da3b0231376b41eeb1) |
+| MeowKey.exe | 1 of 68 engines flagged it | [full report](https://www.virustotal.com/gui/file/cc8dabf46cc5e3f8c387adb6db27dc3b58dbe17b3c7821a3d18ca98fc13ac757) |
 <!-- scan-results:end -->
 
 ## Build from source
