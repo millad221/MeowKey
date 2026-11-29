@@ -6,29 +6,56 @@ namespace MeowKey.Platform;
 /// Knows whether the box you are typing into is a password box, so the cat can cover its eyes.
 /// It asks Windows exactly one yes/no question about the focused box (the classic password style,
 /// or UI Automation's "is password" flag) and nothing else: it never reads what is in the box or
-/// what you type. The question is asked on its own thread, only right after you type or click.
+/// what you type. The question is asked on its own thread, whenever the keyboard focus moves to
+/// another box or window, and again after you type or click.
 /// </summary>
 internal sealed unsafe partial class PasswordWatch : IDisposable
 {
     private const int GwlStyle = -16, EsPassword = 0x20;
     private const int FocusedElement = 8, CurrentIsPassword = 35, ReleaseSlot = 2;
+    private const uint EventSystemForeground = 0x0003, EventObjectFocus = 0x8005;
+    private const uint OutOfContext = 0x0000, SkipOwnProcess = 0x0002;
 
+    private static PasswordWatch? _current;
     private readonly AutoResetEvent _poke = new(false);
+    private readonly nint _focusHook, _foregroundHook;
     private volatile bool _stop, _isPassword;
+    private int _asked, _answered;
 
     /// <summary>Skip the classic check and ask UI Automation only (for testing).</summary>
     public bool AutomationOnly { get; init; }
 
     public bool IsPassword => _isPassword;
 
+    /// <summary>
+    /// The focus moved and the answer for the new box isn't in yet. Keys typed meanwhile are
+    /// treated as if it were a password box, so not even the first one shows.
+    /// </summary>
+    public bool Pending => Volatile.Read(ref _asked) != Volatile.Read(ref _answered);
+
+    /// <summary>Create on a thread with a message loop: Windows tells it when the focus moves.</summary>
     public PasswordWatch()
     {
+        _current = this;
+        _focusHook = SetWinEventHook(EventObjectFocus, EventObjectFocus, 0, &OnFocusMoved, 0, 0, OutOfContext | SkipOwnProcess);
+        _foregroundHook = SetWinEventHook(EventSystemForeground, EventSystemForeground, 0, &OnFocusMoved, 0, 0, OutOfContext | SkipOwnProcess);
         var thread = new Thread(Run) { IsBackground = true, Name = "MeowKey password watch" };
         thread.Start();
     }
 
     /// <summary>You typed or clicked: look again (and once more a moment later, in case a page changed).</summary>
     public void Poke() => _poke.Set();
+
+    /// <summary>Another box or window has the focus: what it is isn't known until it has been asked.</summary>
+    private void FocusMoved()
+    {
+        Interlocked.Increment(ref _asked);
+        _poke.Set();
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnFocusMoved(nint hook, uint ev, nint hwnd, int idObject, int idChild, uint thread, uint time) =>
+        _current?.FocusMoved();
 
     private void Run()
     {
@@ -42,9 +69,14 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
         {
             bool poked = _poke.WaitOne(followUp ? 700 : Timeout.Infinite);
             if (_stop) break;
-            _isPassword = Check(uia);
+            int asked = Volatile.Read(ref _asked);
+            bool answer;
+            try { answer = Check(uia); }
+            catch { answer = true; }
+            _isPassword = answer;
+            Volatile.Write(ref _answered, asked);
             followUp = poked;
-            Thread.Sleep(120);
+            Thread.Sleep(asked != Volatile.Read(ref _asked) ? 0 : 120);
         }
         if (uia != null) ((delegate* unmanaged[Stdcall]<void*, uint>)(*(void***)uia)[ReleaseSlot])(uia);
     }
@@ -81,6 +113,9 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
 
     public void Dispose()
     {
+        if (_focusHook != 0) UnhookWinEvent(_focusHook);
+        if (_foregroundHook != 0) UnhookWinEvent(_foregroundHook);
+        if (_current == this) _current = null;
         _stop = true;
         _poke.Set();
     }
@@ -101,4 +136,8 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetGUIThreadInfo(uint thread, GuiThreadInfo* info);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] private static partial int GetClassNameW(nint hwnd, char* name, int max);
     [LibraryImport("user32.dll")] private static partial nint GetWindowLongPtrW(nint hwnd, int index);
+    [LibraryImport("user32.dll")]
+    private static partial nint SetWinEventHook(uint min, uint max, nint module,
+        delegate* unmanaged<nint, uint, nint, int, int, uint, uint, void> callback, uint process, uint thread, uint flags);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWinEvent(nint hook);
 }

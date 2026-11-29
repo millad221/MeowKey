@@ -124,7 +124,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _mood.SleepyDelay = _s.SleepyDelay;
         _mood.AsleepDelay = _s.AsleepDelay;
         _desk.Privacy = _s.Privacy;
-        if (_s.PasswordShy && !_s.Hidden) _passwords ??= new PasswordWatch();
+        if (_s.PasswordShy) _passwords ??= new PasswordWatch();
         else if (_passwords is not null) { _passwords.Dispose(); _passwords = null; }
         _desk.ShowKeyPops = _s.KeyPops;
         if (_desk.Layout.LeftHanded != _s.LeftHanded) _desk.Layout = new SceneLayout(_s.LeftHanded);
@@ -218,10 +218,12 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
 
     public void KeyDown(ushort scancode)
     {
+        // Typing a password (or into a box not yet known not to be one): the cat doesn't press or
+        // show the key, and nothing is counted.
+        bool hide = Shy || _passwords?.Pending == true;
         _passwords?.Poke();
         _inputThisFrame = true;
-        // Typing a password: the cat doesn't press (or show) the key, and nothing is counted.
-        if (Shy) { _fullRate = true; return; }
+        if (hide) { _fullRate = true; return; }
         if (_desk.OnKeyDown(scancode)) { _stats.CountKey(); _keysThisFrame++; _fullRate = true; }
     }
 
