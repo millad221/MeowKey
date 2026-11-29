@@ -209,6 +209,9 @@
     "testMeow": "Miyav çal",
     "soundsFolder": "Sesler klasörünü aç",
     "showFright": "Korkmasını göster",
-    "fearHint": "Yüksek bir patlamadan (mikrofon), ani büyük bir hareketten (kamera) veya imlecin yüzüne doğru hızla gelmesinden ürker. Yalnızca arada bir, sevilirken asla, alıştıkça da daha az."
+    "fearHint": "Yüksek bir patlamadan (mikrofon), ani büyük bir hareketten (kamera) veya imlecin yüzüne doğru hızla gelmesinden ürker. Yalnızca arada bir, sevilirken asla, alıştıkça da daha az.",
+    "passwordShy": "Parola yazarken gözlerini kapatsın",
+    "passwordShyHint": "Windows'a yalnızca kutunun parola kutusu olup olmadığını sorar. Tuşlarınız gösterilmez, sayılmaz, saklanmaz.",
+    "notKeylogger": "MeowKey bir tuş kaydedici değildir: her tuş yalnızca bir an pati oynatır. Yazdığınız hiçbir şey kaydedilmez, saklanmaz veya gönderilmez."
   }
 }

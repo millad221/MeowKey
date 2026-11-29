@@ -24,7 +24,7 @@ internal static class Snapshot
         using var scene = new SceneRenderer(gpu, CatAppearance.Default, DeskTheme.Charcoal);
 
         void Shot(string name, Action<CatRig, DeskRig> script, float seconds, bool light = false,
-                  SceneLayout? layout = null, Vector2? cursorScene = null, Action<CatRig, DeskRig>? everyFrame = null)
+                  SceneLayout? layout = null, Vector2? cursorScene = null, Action<CatRig, DeskRig>? everyFrame = null, bool upright = false)
         {
             var L = layout ?? new SceneLayout();
             var cat = new CatRig(7);
@@ -37,7 +37,8 @@ internal static class Snapshot
                 desk.Update(1f / 120);
                 var cursor = (cursorScene ?? L.HeadCenter + new Vector2(0, 400)) - L.HeadCenter;
                 var dp = desk.Pose;
-                cat.SetBodyInfluence(desk.BodyLeanHint, desk.BodyShiftHint);
+                if (upright) cat.SetBodyInfluence(0f, Vector2.Zero);
+                else cat.SetBodyInfluence(desk.BodyLeanHint, desk.BodyShiftHint);
                 cat.Update(1f / 120, cursor, dp.Attention - L.HeadCenter, dp.AttentionWeight);
             }
 
@@ -92,6 +93,13 @@ internal static class Snapshot
             c.Apply(Mood(o => o with { Gaze = Vector2.Zero, EarPerk = 1f, Happy = 0.6f, TiltBias = 0.1f }));
             d.SetPawAction(Hand.Left, L0.HeadCenter + new Vector2(70, -22), 1.5f, true);
         }, 0.6f, light: true);
+        Shot("41-password", (c, _) => c.Apply(Mood(o => o with { LidFloor = 1f, Happy = 0.35f, EarBack = 0.15f, HeadDroop = 3f, Gaze = Vector2.Zero })), 0.8f, light: true,
+            everyFrame: (c, d) =>
+            {
+                var face = scene.Cat.MouthMotion(c.Pose);
+                d.SetPawAction(Hand.Left, L0.HeadCenter + new Vector2(19f, 14f) + face, 1f, true);
+                d.SetPawAction(Hand.Right, L0.HeadCenter + new Vector2(-19f, 14f) + face, 1f, true);
+            }, upright: true);
         Shot("37-startle", (c, _) => c.Apply(Mood(o => o with { EarBack = 1f, DilationBoost = 1f, HeadLift = 5f, TailPuff = 0.6f })), 0.4f, light: true);
 
         Sheet(dir, "20-breeds", Breeds.All.Select(b => b.Look).ToList(), 4);

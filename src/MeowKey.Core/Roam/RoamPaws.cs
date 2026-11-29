@@ -30,10 +30,13 @@ public sealed class RoamPaws
     public bool IsMoving => !_left.IsSettled(0.2f) || !_right.IsSettled(0.2f);
 
     /// <param name="sitting">Only a sitting cat (front view) uses its paws.</param>
-    public void Update(float dt, PawRequest? paw, bool sitting)
+    /// <param name="other">A second request for the other paw (both paws over the eyes).</param>
+    public void Update(float dt, PawRequest? paw, bool sitting, PawRequest? other = null)
     {
-        Aim(ref _left, ref _leftLift, Hand.Left, RestLeft, paw, sitting, out bool leftFront);
-        Aim(ref _right, ref _rightLift, Hand.Right, RestRight, paw, sitting, out bool rightFront);
+        var forLeft = paw is { Hand: Hand.Left } ? paw : other is { Hand: Hand.Left } ? other : null;
+        var forRight = paw is { Hand: Hand.Right } ? paw : other is { Hand: Hand.Right } ? other : null;
+        Aim(ref _left, ref _leftLift, Hand.Left, RestLeft, forLeft, sitting, out bool leftFront);
+        Aim(ref _right, ref _rightLift, Hand.Right, RestRight, forRight, sitting, out bool rightFront);
         LeftInFront = leftFront || LeftInFront && Vector2.Distance(_left.Value, RestLeft) > 24f;
         RightInFront = rightFront || RightInFront && Vector2.Distance(_right.Value, RestRight) > 24f;
         _left.Step(dt);

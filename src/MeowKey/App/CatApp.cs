@@ -50,7 +50,21 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     private RECT _lastBounds;
     private bool _fullRate = true;
     private bool _inputThisFrame;
-    private bool _petHeld, _petRump;
+    private bool _petHeld, _petRump, _shyPaws;
+    private PasswordWatch? _passwords;
+
+    /// <summary>You are typing into a password box: the cat covers its eyes and the keys stop showing.</summary>
+    private bool Shy => _passwords?.IsPassword == true;
+
+    /// <summary>Where a paw goes to cover an eye, relative to the head (the cat's left paw is on the screen's right).</summary>
+    private static Vector2 EyeCover(Hand hand) => new(hand == Hand.Left ? 19f : -19f, 14f);
+
+    /// <summary>Eyes shut behind its paws, a little bashful.</summary>
+    private static ActivityOutput Bashful(ActivityOutput o) => o with
+    {
+        LidFloor = 1f, LidDirect = false, Happy = 0.35f, EarBack = 0.15f, HeadDroop = 3f, Paw = null,
+        KneadBlend = 0f, StretchBlend = 0f, SleepBlend = 0f, Gaze = Vector2.Zero,
+    };
     private bool _tailPetHeard;
 
     private readonly bool _forcePerf;
@@ -110,6 +124,8 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _mood.SleepyDelay = _s.SleepyDelay;
         _mood.AsleepDelay = _s.AsleepDelay;
         _desk.Privacy = _s.Privacy;
+        if (_s.PasswordShy && !_s.Hidden) _passwords ??= new PasswordWatch();
+        else if (_passwords is not null) { _passwords.Dispose(); _passwords = null; }
         _desk.ShowKeyPops = _s.KeyPops;
         if (_desk.Layout.LeftHanded != _s.LeftHanded) _desk.Layout = new SceneLayout(_s.LeftHanded);
         _sound.Enabled = _s.Sounds;
@@ -202,8 +218,11 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
 
     public void KeyDown(ushort scancode)
     {
-        if (_desk.OnKeyDown(scancode)) { _stats.CountKey(); _keysThisFrame++; _fullRate = true; }
+        _passwords?.Poke();
         _inputThisFrame = true;
+        // Typing a password: the cat doesn't press (or show) the key, and nothing is counted.
+        if (Shy) { _fullRate = true; return; }
+        if (_desk.OnKeyDown(scancode)) { _stats.CountKey(); _keysThisFrame++; _fullRate = true; }
     }
 
     private int _keysThisFrame, _clicksThisFrame;
@@ -223,6 +242,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     {
         _inputThisFrame = true;
         if (_window.IsInteracting) return;
+        if (down) _passwords?.Poke();
         if (down) { _stats.CountClick(); _clicksThisFrame++; }
         _desk.OnMouseButton(button, down);
         _fullRate = true;
@@ -537,14 +557,29 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _keysThisFrame = _clicksThisFrame = 0;
         if (_mood.TakeMeow()) _sound.Meow();
         UpdateSounds(now, _mood.IsPurring ? LoopSound.Purr : _mood.IsSnoring ? LoopSound.Snore : LoopSound.None);
-        var mood = _mood.Output;
+        var mood = Shy ? Bashful(_mood.Output) : _mood.Output;
         _cat.Apply(mood);
         _desk.SleepBlend = mood.SleepBlend;
         _desk.KneadBlend = mood.KneadBlend;
         _desk.StretchBlend = mood.StretchBlend;
 
+        // A password is being typed: both paws over its eyes.
+        if (Shy)
+        {
+            var face = _scene.Cat.MouthMotion(_cat.Pose);
+            _desk.SetPawAction(Hand.Left, layout.HeadCenter + EyeCover(Hand.Left) + face, 1f, true);
+            _desk.SetPawAction(Hand.Right, layout.HeadCenter + EyeCover(Hand.Right) + face, 1f, true);
+            _pawActionHand = null;
+            _shyPaws = true;
+        }
+        else if (_shyPaws)
+        {
+            _desk.ClearPawAction(Hand.Left);
+            _desk.ClearPawAction(Hand.Right);
+            _shyPaws = false;
+        }
         // Behaviours borrow a free paw (grooming, swatting); typing or the mouse take it back.
-        if (mood.Paw is { } paw && (paw.Hand == _pawActionHand || _desk.IsPawFree(paw.Hand)))
+        else if (mood.Paw is { } paw && (paw.Hand == _pawActionHand || _desk.IsPawFree(paw.Hand)))
         {
             if (_pawActionHand is { } prev && prev != paw.Hand) _desk.ClearPawAction(prev);
             // Aimed where the face is now, so a paw raised to be licked meets the tongue.
@@ -560,7 +595,9 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
 
         _desk.Update(dt);
         var dp = _desk.Pose;
-        _cat.SetBodyInfluence(_desk.BodyLeanHint, _desk.BodyShiftHint);
+        // Hiding its eyes it sits up straight rather than leaning after its paws.
+        if (Shy) _cat.SetBodyInfluence(0f, Vector2.Zero);
+        else _cat.SetBodyInfluence(_desk.BodyLeanHint, _desk.BodyShiftHint);
         _cat.Update(dt, cursorScene - layout.HeadCenter, dp.Attention - layout.HeadCenter, dp.AttentionWeight);
         _stats.Tick(now);
 
@@ -604,6 +641,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _stats.Save();
         _settingsWindow?.Close();
         _sound.Dispose();
+        _passwords?.Dispose();
         _tray?.Dispose();
         if (_trayIcon != 0) DestroyIcon(_trayIcon);
         _perf?.Dispose();

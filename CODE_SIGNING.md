@@ -32,8 +32,10 @@ In detail:
 - **Microphone and camera.** Both are off unless you turn them on. Sound and pictures are
   analysed on your computer only, never recorded to disk (except the short voice profile of the
   cat's name you teach it, kept in your own settings folder) and never sent anywhere.
-- **Keyboard and mouse.** MeowKey sees which keys you press so the cat's paws can follow them,
-  and counts keys for the typing statistics. Nothing you type is stored or sent anywhere.
+- **Keyboard and mouse. MeowKey is not a keylogger.** It uses each key press only to move the
+  cat's paw in that instant, and never records, saves or sends what you type. In a password box the
+  cat covers its eyes and keys are neither shown nor counted; MeowKey only asks Windows whether the
+  focused box is a password box and never reads it. Only plain numbers (keys pressed today) are kept.
 - **No telemetry, ads or accounts.** Settings and statistics stay in `%AppData%\MeowKey`.
 
 ## Uninstalling

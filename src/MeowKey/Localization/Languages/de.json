@@ -209,6 +209,9 @@
     "testMeow": "Miau abspielen",
     "soundsFolder": "Sounds-Ordner öffnen",
     "showFright": "Zeig mir einen Schreck",
-    "fearHint": "Er erschrickt bei einem lauten Knall (Mikrofon), einer plötzlichen großen Bewegung (Kamera) oder wenn der Zeiger auf sein Gesicht zuschießt. Nur ab und zu, nie beim Streicheln, und weniger, wenn er sich daran gewöhnt."
+    "fearHint": "Er erschrickt bei einem lauten Knall (Mikrofon), einer plötzlichen großen Bewegung (Kamera) oder wenn der Zeiger auf sein Gesicht zuschießt. Nur ab und zu, nie beim Streicheln, und weniger, wenn er sich daran gewöhnt.",
+    "passwordShy": "Augen zuhalten, während du ein Passwort tippst",
+    "passwordShyHint": "Es fragt Windows nur, ob das Feld ein Passwortfeld ist. Deine Tasten werden weder gezeigt noch gezählt noch gespeichert.",
+    "notKeylogger": "MeowKey ist kein Keylogger: Jede Taste bewegt nur kurz eine Pfote. Nichts, was du tippst, wird aufgezeichnet, gespeichert oder gesendet."
   }
 }

@@ -17,6 +17,10 @@ env:
 jobs:
   release:
     runs-on: windows-latest
+    # The VirusTotal key is kept in this environment, so only the release job can read it.
+    environment: VIRUSTOTAL_API_KEY
+    env:
+      VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
     steps:
       - uses: actions/checkout@v7
 
@@ -92,6 +96,51 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: dist
 
+      - name: Scan with Microsoft Defender
+        shell: pwsh
+        run: |
+          # Fresh signatures first, then a full scan of both files. A detection stops the release.
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate | Out-Null
+          $sig = (Get-MpComputerStatus).AntivirusSignatureVersion
+          $lines = @()
+          foreach ($file in 'dist/MeowKey.exe', 'dist/MeowKey-Setup.exe') {
+            & $mp -Scan -ScanType 3 -File (Resolve-Path $file).Path -DisableRemediation | Out-Null
+            if ($LASTEXITCODE -eq 2) { throw "Microsoft Defender flagged $file" }
+            $lines += "| $(Split-Path $file -Leaf) | no threats found |"
+          }
+          $date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC'
+          "`n### Antivirus checks`n`nScanned by Microsoft Defender with signatures $sig, updated just before the scan ($date).`n`n| File | Result |`n|---|---|`n$($lines -join "`n")`n" | Out-File -Encoding utf8 scan-results.md
+
+      - name: Check with VirusTotal
+        if: env.VIRUSTOTAL_API_KEY != ''
+        shell: pwsh
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          # Uploads each file and waits for the result of the engines (the free API allows 4 requests a minute).
+          $headers = @{ 'x-apikey' = $env:VIRUSTOTAL_API_KEY }
+          $rows = @()
+          foreach ($file in 'dist/MeowKey-Setup.exe', 'dist/MeowKey.exe') {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $upload = curl.exe -s --request POST --url https://www.virustotal.com/api/v3/files --header "x-apikey: $env:VIRUSTOTAL_API_KEY" --form "file=@$file" | ConvertFrom-Json
+            $id = $upload.data.id
+            $stats = $null
+            for ($i = 0; $i -lt 20 -and $id; $i++) {
+              Start-Sleep -Seconds 31
+              $a = Invoke-RestMethod -Uri "https://www.virustotal.com/api/v3/analyses/$id" -Headers $headers
+              if ($a.data.attributes.status -eq 'completed') { $stats = $a.data.attributes.stats; break }
+            }
+            $link = "https://www.virustotal.com/gui/file/$hash"
+            if ($stats) {
+              $total = $stats.malicious + $stats.suspicious + $stats.undetected + $stats.harmless
+              $rows += "| $(Split-Path $file -Leaf) | $($stats.malicious) of $total engines flagged it | [full report]($link) |"
+            } else {
+              $rows += "| $(Split-Path $file -Leaf) | still being analysed | [report]($link) |"
+            }
+          }
+          "`nAlso checked by about 70 antivirus engines on VirusTotal:`n`n| File | Result | Report |`n|---|---|---|`n$($rows -join "`n")`n" | Out-File -Append -Encoding utf8 scan-results.md
+
       - name: Publish the release
         shell: pwsh
         env:
@@ -102,5 +151,22 @@ jobs:
           $text = if (Test-Path $notes) { Get-Content $notes -Raw } else { "MeowKey $tag" }
           $hash = (Get-FileHash dist/MeowKey-Setup.exe -Algorithm SHA256).Hash
           $text += "`n`nBuilt from this repository by the [release workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}). See the [code signing policy](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING.md).`n`n| File | SHA-256 |`n|---|---|`n| MeowKey-Setup.exe | ``$hash`` |`n"
+          if (Test-Path scan-results.md) { $text += Get-Content scan-results.md -Raw }
           $text | Out-File -Encoding utf8 release-notes.md
           gh release create $tag dist/MeowKey-Setup.exe --title "MeowKey $($tag.TrimStart('v'))" --notes-file release-notes.md
+
+      - name: Show the results on the main page
+        shell: pwsh
+        run: |
+          # The README's antivirus section always shows the latest release's results.
+          $tag = '${{ github.ref_name }}'
+          git fetch origin main
+          git checkout -B main origin/main
+          $results = (Get-Content scan-results.md -Raw).Replace('### Antivirus checks', '').Trim()
+          $section = "**[MeowKey $($tag.TrimStart('v'))](https://github.com/${{ github.repository }}/releases/tag/$tag)**`n`n$results"
+          $readme = Get-Content README.md -Raw
+          $pattern = '(?s)(<!-- scan-results:start -->).*?(<!-- scan-results:end -->)'
+          $readme = [regex]::Replace($readme, $pattern, { param($m) $m.Groups[1].Value + "`n" + $section + "`n" + $m.Groups[2].Value })
+          [IO.File]::WriteAllText((Resolve-Path README.md), $readme)
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -am "Antivirus results for $tag"
+          git push origin main

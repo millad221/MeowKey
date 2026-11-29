@@ -12,6 +12,21 @@ internal static class Program
     {
         if (args.Length >= 2 && args[0] == "--snapshot")
             return Snapshot.Run(args[1]);
+        if (args.Length >= 3 && args[0] == "--password-test")
+        {
+            // Asks five times a second whether the focused box is a password box; writes how often it was.
+            using var watch = new PasswordWatch { AutomationOnly = args.Length > 3 && args[3] == "uia" };
+            int yes = 0, no = 0;
+            var until = DateTime.UtcNow.AddSeconds(double.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture));
+            while (DateTime.UtcNow < until)
+            {
+                watch.Poke();
+                Thread.Sleep(200);
+                if (watch.IsPassword) yes++; else no++;
+            }
+            File.WriteAllText(args[1], $"password {yes} other {no}");
+            return 0;
+        }
         if (args.Length >= 2 && args[0] == "--demo")
             return DemoVideo.Run(args[1]);
         if (args.Length >= 2 && args[0] == "--animate")

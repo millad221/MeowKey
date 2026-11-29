@@ -890,7 +890,13 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         y += 48;
         if (ui.Toggle("privacy", ContentX, y, w, Strings.T("privacy"), ref priv)) { s.Privacy = priv; Changed(); }
         ui.Label(ui.R(ContentX, y + 34, w, 40), Strings.T("privacyHint"), 12, Ui.Muted);
-        y += 84;
+        y += 70;
+        bool shy = s.PasswordShy;
+        if (ui.Toggle("passwordShy", ContentX, y, w, Strings.T("passwordShy"), ref shy)) { s.PasswordShy = shy; Changed(); }
+        ui.Label(ui.R(ContentX, y + 34, w + 40, 44), Strings.T("passwordShyHint"), 12, Ui.Muted);
+        y += 82;
+        ui.Label(ui.R(ContentX, y, w + 40, 44), "🔒 " + Strings.T("notKeylogger"), 12, Ui.Accent, bold: true);
+        y += 54;
         bool roam = s.Roam, follow = s.RoamFollow;
         if (ui.Toggle("roam", ContentX, y, w, Strings.T("roam"), ref roam)) { s.Roam = roam; Changed(); }
         y += 40;

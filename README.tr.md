@@ -47,6 +47,13 @@ Menü için kediye ya da bildirim alanındaki simgesine sağ tıklayın; ayarlar
 
 ## Gizlilik
 
+**MeowKey bir tuş kaydedici değildir.** Her tuş, yalnızca o an kedinin patisini oynatmak için kullanılır.
+Yazdıklarınızı asla kaydetmez, saklamaz veya göndermez: ne tuşları, ne metni, ne parolaları. Bir parola
+kutusuna yazarken kedi patileriyle gözlerini kapatır, tuşlarınızı göstermeyi bırakır ve onları saymaz bile.
+Parola kutusu olduğunu anlamak için Windows'a yalnızca bu evet/hayır sorusunu sorar; kutunun içeriğini asla
+okumaz. Sakladığı tek şey kendi ayarları ve birkaç basit sayıdır (bugün kaç tuşa bastığınız gibi),
+kendi bilgisayarınızdaki `%AppData%\MeowKey` klasöründe.
+
 MeowKey klavye ve fareyi yalnızca kediyi canlandırmak için okur. Tuşlar yalnızca o anki kare boyunca bellekte kalır; asla kaydedilmez, saklanmaz veya gönderilmez. Ayarlar, istatistikler (yalnızca sayılar) ve kayıtlı kediler `%AppData%\MeowKey` klasöründedir. Evcil hayvanınızın fotoğrafı yalnızca renkleri ve desenleri almak için bilgisayarınızda okunur; fotoğrafın kendisi kopyalanmaz veya saklanmaz. Dolaşırken yalnızca pencerelerin konumu okunur, içerikleri asla. Mikrofon ve kamera varsayılan olarak kapalıdır; açarsanız ses ve görüntü yalnızca bir an bellekte kalır ve kedinin adını söylerken sesinizin özellikleri dışında hiçbir şey kaydedilmez veya gönderilmez. Tek ağ bağlantısı, güncellemeleri denetlemek için GitHub'adır (günde bir kez, kapatılabilir).
 
 ## Geliştiriciler için

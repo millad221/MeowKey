@@ -47,6 +47,13 @@ Rechtsklick auf die Katze oder ihr Symbol im Infobereich öffnet das Menü; Dopp
 
 ## Datenschutz
 
+**MeowKey ist kein Keylogger.** Jeder Tastendruck bewegt nur in diesem Moment die Pfote der Katze.
+Was du tippst, wird nie aufgezeichnet, gespeichert oder gesendet: keine Tasten, kein Text, keine Passwörter.
+Tippst du in ein Passwortfeld, hält sich die Katze die Augen zu, zeigt deine Tasten nicht mehr und zählt sie
+nicht einmal. Um zu erkennen, dass es ein Passwortfeld ist, stellt MeowKey Windows nur diese eine
+Ja/Nein-Frage; das Feld selbst liest es nie. Gespeichert werden nur die eigenen Einstellungen und ein paar
+einfache Zahlen (etwa wie viele Tasten du heute gedrückt hast), in `%AppData%\MeowKey` auf deinem Rechner.
+
 MeowKey liest Tastatur und Maus nur, um die Katze zu animieren. Tasten bleiben nur für das aktuelle Bild im Speicher und werden nie protokolliert, gespeichert oder gesendet. Einstellungen, Statistik (nur Zahlen) und gespeicherte Katzen liegen in `%AppData%\MeowKey`. Ein Foto deines Haustiers wird nur auf deinem Computer gelesen, um Farben und Zeichnungen zu übernehmen; das Foto selbst wird weder kopiert noch aufbewahrt. Beim Streifen werden nur die Positionen der Fenster gelesen, nie ihr Inhalt. Mikrofon und Kamera sind standardmäßig aus; wenn du sie einschaltest, bleiben Ton und Bild nur kurz im Speicher und werden nie gespeichert oder gesendet – außer den Merkmalen deiner Stimme beim Rufen des Namens. Die einzige Netzwerkverbindung geht zu GitHub, um nach Updates zu suchen (einmal täglich, abschaltbar).
 
 ## Für Entwickler

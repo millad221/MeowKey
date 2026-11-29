@@ -30,6 +30,8 @@ public sealed class AppSettings
     public float AsleepDelay { get; set; } = 120f;
     public bool Locked { get; set; }
     public bool Privacy { get; set; }
+    /// <summary>Covers its eyes (and stops showing keys) while you type into a password box.</summary>
+    public bool PasswordShy { get; set; } = true;
     public string HotkeyLock { get; set; } = "Ctrl+Alt+L";
     public string HotkeyPrivacy { get; set; } = "Ctrl+Alt+P";
     public string HotkeyToggle { get; set; } = "Ctrl+Alt+H";

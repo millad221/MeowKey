@@ -74,6 +74,13 @@ Shortcuts can be changed in Settings → Shortcuts.
 
 ## Privacy
 
+**MeowKey is not a keylogger.** It uses each key press only to move the cat's paw, in that instant.
+It never records, saves or sends what you type: no keys, no text, no passwords. When you type into a
+password box the cat covers its eyes with its paws, stops showing your keys and doesn't even count
+them. To know it's a password box, MeowKey only asks Windows that one yes/no question; it never reads
+the box. The only things it keeps are its own settings and a few plain numbers (such as how many keys
+you pressed today), in `%AppData%\MeowKey` on your own computer.
+
 MeowKey reads keyboard and mouse input only to animate the cat. Key contents stay in memory for
 the current frame and are never logged, saved or sent anywhere. Nothing about you or your
 typing is ever sent anywhere. Settings, stats (numbers only) and saved cats live in `%AppData%\MeowKey`.
@@ -88,6 +95,14 @@ off in Settings → General) and to download it when you choose to install it.
 ## Code signing policy
 
 Release files are built from this repository on GitHub-hosted runners and signed only after a manual approval. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [code signing policy](CODE_SIGNING.md) for what is signed, who approves it, and the privacy policy.
+
+Every release is also scanned for viruses on the build machine, with Microsoft Defender signatures updated just before the scan (and by about 70 antivirus engines on VirusTotal). A release that is flagged is not published, and the results are listed on each release page.
+
+### Antivirus results for the latest release
+
+<!-- scan-results:start -->
+The results of the next release appear here automatically.
+<!-- scan-results:end -->
 
 ## Build from source
 

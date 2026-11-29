@@ -47,6 +47,13 @@ Clique com o botão direito no gato ou no ícone da bandeja para ver o menu; cli
 
 ## Privacidade
 
+**O MeowKey não é um keylogger.** Cada tecla serve só para mexer a pata do gato naquele instante.
+Ele nunca registra, salva ou envia o que você digita: nem teclas, nem texto, nem senhas. Quando você digita
+numa caixa de senha, o gato tapa os olhos com as patas, para de mostrar as teclas e nem sequer as conta.
+Para saber que é uma caixa de senha, ele só faz ao Windows essa pergunta de sim ou não; nunca lê a caixa.
+Ele só guarda as próprias configurações e alguns números simples (como quantas teclas você apertou hoje),
+em `%AppData%\MeowKey` no seu computador.
+
 O MeowKey lê o teclado e o mouse só para animar o gato. As teclas ficam na memória apenas durante o quadro atual e nunca são registradas, salvas ou enviadas. Configurações, estatísticas (só números) e gatos salvos ficam em `%AppData%\MeowKey`. A foto do seu pet é lida no seu computador só para pegar cores e marcas; a foto em si não é copiada nem guardada. Ao passear, só as posições das janelas são lidas, nunca o conteúdo. O microfone e a câmera vêm desligados; se você ligá-los, som e imagem ficam só um instante na memória e nunca são salvos nem enviados, exceto as características da sua voz dizendo o nome do gato. A única conexão com a internet é com o GitHub, para procurar atualizações (uma vez por dia, pode ser desligada).
 
 ## Para desenvolvedores

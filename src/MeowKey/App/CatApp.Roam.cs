@@ -207,6 +207,14 @@ internal sealed partial class CatApp
             Lick = mood.LickBody > 0.5f,
             RumpPet = _petRump && Petted,
         };
+        if (Shy)
+        {
+            // A password is being typed: it stops, sits facing you and covers its eyes.
+            senses.FaceViewer = true;
+            senses.Busy = true;
+            senses.Follow = false;
+            senses.Lick = false;
+        }
         if (_wish == Core.Care.Need.Love && _errand is null && !_goingHome)
         {
             // Wants to be petted: come over to the pointer.
@@ -214,7 +222,7 @@ internal sealed partial class CatApp
             senses.CursorMoved = true;
         }
         ErrandSenses(ref senses, dt);
-        var shown = mood with { KneadBlend = 0f, StretchBlend = 0f };
+        var shown = Shy ? Bashful(mood) : mood with { KneadBlend = 0f, StretchBlend = 0f };
         // Stroked at the base of the tail: tail straight up, eyes closed with pleasure.
         if (_petRump && Petted) shown = shown with { TailBase = -0.95f, TailCurl = -0.1f, TailSway = 0.4f, Happy = 1f, LidFloor = 1f };
         _cat.Apply(ActMood(shown, (float)now));
@@ -229,7 +237,17 @@ internal sealed partial class CatApp
             drawn.BodyShift = Vector2.Zero;
             pawMood = raised with { Target = raised.Target + _scene.Cat.MouthMotion(drawn) };
         }
-        _paws.Update(dt, pawMood, rp.State == RoamState.Sit && rp.Front > 0.9f);
+        PawRequest? otherPaw = null;
+        if (Shy)
+        {
+            var drawn = _cat.Pose;
+            drawn.BodyLean *= 0.4f;
+            drawn.BodyShift = Vector2.Zero;
+            var face = _scene.Cat.MouthMotion(drawn);
+            pawMood = new PawRequest(Hand.Left, EyeCover(Hand.Left) + face, 1f, InFront: true);
+            otherPaw = new PawRequest(Hand.Right, EyeCover(Hand.Right) + face, 1f, InFront: true);
+        }
+        _paws.Update(dt, pawMood, rp.State == RoamState.Sit && rp.Front > 0.9f, otherPaw);
         (_cat.TailLift, _cat.TailCurlBias) = RoamFigure.Tail(rp);
         _cat.SetBodyInfluence(0f, Vector2.Zero);
         _cat.Update(dt, (pointer - head) / ppu, new Vector2(_roam.Facing * 300f, 0f), rp.Front < 0.5f ? 0.85f : 0f);

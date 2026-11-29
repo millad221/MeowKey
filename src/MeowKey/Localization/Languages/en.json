@@ -209,6 +209,9 @@
     "testMeow": "Play meow",
     "soundsFolder": "Open sounds folder",
     "showFright": "Show me a fright",
-    "fearHint": "It startles at a loud bang (microphone), a sudden big movement (camera) or the pointer dashing at its face. Only now and then, never while you pet it, and less as it gets used to it."
+    "fearHint": "It startles at a loud bang (microphone), a sudden big movement (camera) or the pointer dashing at its face. Only now and then, never while you pet it, and less as it gets used to it.",
+    "passwordShy": "Cover its eyes while you type a password",
+    "passwordShyHint": "It only asks Windows whether the box is a password box. Your keys aren't shown, counted or kept.",
+    "notKeylogger": "MeowKey is not a keylogger: each key only moves a paw for an instant. Nothing you type is recorded, saved or sent anywhere."
   }
 }

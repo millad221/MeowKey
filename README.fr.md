@@ -47,6 +47,13 @@ Clic droit sur le chat ou sur son icône de la zone de notification pour le menu
 
 ## Confidentialité
 
+**MeowKey n'est pas un keylogger.** Chaque touche ne sert qu'à faire bouger la patte du chat, sur
+le moment. Il n'enregistre, ne garde ni n'envoie jamais ce que vous tapez : ni touches, ni texte, ni mots de
+passe. Quand vous tapez dans un champ de mot de passe, le chat se cache les yeux avec ses pattes, n'affiche
+plus vos touches et ne les compte même pas. Pour savoir que c'est un champ de mot de passe, il pose
+seulement cette question oui/non à Windows ; il ne lit jamais le champ. Il ne garde que ses propres réglages
+et quelques simples nombres (comme le nombre de touches du jour), dans `%AppData%\MeowKey` sur votre ordinateur.
+
 MeowKey lit le clavier et la souris uniquement pour animer le chat. Les touches ne restent en mémoire que pendant l'image en cours et ne sont jamais journalisées, enregistrées ni envoyées. Les réglages, les statistiques (des nombres uniquement) et les chats enregistrés se trouvent dans `%AppData%\MeowKey`. La photo de votre animal est lue sur votre ordinateur uniquement pour en tirer les couleurs et les marques ; la photo elle-même n'est ni copiée ni conservée. En promenade, seules les positions des fenêtres sont lues, jamais leur contenu. Le micro et la caméra sont éteints par défaut ; si vous les activez, le son et les images ne restent qu'un instant en mémoire et ne sont jamais enregistrés ni envoyés, à part les caractéristiques de votre voix disant le nom du chat. La seule connexion réseau est vers GitHub, pour chercher des mises à jour (une fois par jour, désactivable).
 
 ## Pour les développeurs

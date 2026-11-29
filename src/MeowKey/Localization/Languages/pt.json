@@ -209,6 +209,9 @@
     "testMeow": "Tocar miado",
     "soundsFolder": "Abrir pasta de sons",
     "showFright": "Mostre um susto",
-    "fearHint": "Ele se assusta com um barulho alto (microfone), um movimento grande e repentino (câmera) ou o ponteiro disparando em direção ao rosto. Só de vez em quando, nunca enquanto você faz carinho, e menos quando se acostuma."
+    "fearHint": "Ele se assusta com um barulho alto (microfone), um movimento grande e repentino (câmera) ou o ponteiro disparando em direção ao rosto. Só de vez em quando, nunca enquanto você faz carinho, e menos quando se acostuma.",
+    "passwordShy": "Tapar os olhos enquanto você digita uma senha",
+    "passwordShyHint": "Ele só pergunta ao Windows se a caixa é de senha. Suas teclas não são mostradas, contadas nem guardadas.",
+    "notKeylogger": "O MeowKey não é um keylogger: cada tecla só move uma pata por um instante. Nada do que você digita é registrado, salvo ou enviado."
   }
 }
