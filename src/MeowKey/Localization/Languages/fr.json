@@ -212,6 +212,18 @@
     "fearHint": "Il sursaute à un bruit fort (micro), un grand mouvement soudain (caméra) ou le pointeur qui fonce vers son visage. Seulement de temps en temps, jamais pendant une caresse, et de moins en moins à force d'habitude.",
     "passwordShy": "Se cacher les yeux pendant que vous tapez un mot de passe",
     "passwordShyHint": "Il demande seulement à Windows si la case est un champ de mot de passe. Vos touches ne sont ni affichées, ni comptées, ni gardées.",
-    "notKeylogger": "MeowKey n'est pas un keylogger : chaque touche ne fait bouger une patte qu'un instant. Rien de ce que vous tapez n'est enregistré ni envoyé."
+    "notKeylogger": "MeowKey n'est pas un keylogger : chaque touche ne fait bouger une patte qu'un instant. Rien de ce que vous tapez n'est enregistré ni envoyé.",
+    "theme.custom": "Mon clavier",
+    "keyShape": "Touches",
+    "keyShape.classic": "Arrondies",
+    "keyShape.square": "Carrées",
+    "keyShape.round": "Rondes",
+    "kb.body": "Boîtier",
+    "kb.keys": "Touches",
+    "kb.letters": "Lettres",
+    "kb.accent": "Échap et Entrée",
+    "kb.glow": "Touche pressée",
+    "kb.mouse": "Souris",
+    "kb.rainbow": "Lumières arc-en-ciel"
   }
 }

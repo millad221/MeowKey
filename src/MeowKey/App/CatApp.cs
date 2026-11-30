@@ -86,7 +86,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _window.Create(_s.PosX, _s.PosY);
         var (w, h) = _window.PixelSize();
         _gpu = GpuContext.Create(_window.Handle, w, h);
-        _scene = new SceneRenderer(_gpu, look, DeskTheme.ById(_s.DeskTheme));
+        _scene = new SceneRenderer(_gpu, look, _s.CurrentDeskTheme());
         if (ShowPerf) _perf = new PerfOverlay(_gpu);
 
         uint seed = (uint)Environment.TickCount;
@@ -124,6 +124,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _mood.SleepyDelay = _s.SleepyDelay;
         _mood.AsleepDelay = _s.AsleepDelay;
         _desk.Privacy = _s.Privacy;
+        _scene.Desk.KeyShape = _s.CurrentKeyShape();
         if (_s.PasswordShy) _passwords ??= new PasswordWatch();
         else if (_passwords is not null) { _passwords.Dispose(); _passwords = null; }
         _desk.ShowKeyPops = _s.KeyPops;
@@ -177,7 +178,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     public void SetDeskTheme(string id)
     {
         _s.DeskTheme = id;
-        _scene.Desk.SetTheme(DeskTheme.ById(id));
+        _scene.Desk.SetTheme(_s.CurrentDeskTheme());
         SaveSettings();
         _fullRate = true;
     }
@@ -220,7 +221,7 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
     {
         // Typing a password (or into a box not yet known not to be one): the cat doesn't press or
         // show the key, and nothing is counted.
-        bool hide = Shy || _passwords?.Pending == true;
+        bool hide = _passwords?.HideKeys == true;
         _passwords?.Poke();
         _inputThisFrame = true;
         if (hide) { _fullRate = true; return; }

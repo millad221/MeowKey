@@ -50,6 +50,17 @@ internal sealed class DeskRenderer : IDisposable
         set { if (_labels != value) { _labels = value; DropCache(); } }
     }
 
+    /// <summary>Rounded, square or round key caps.</summary>
+    public KeyShape KeyShape
+    {
+        get => _shape;
+        set { if (_shape != value) { _shape = value; DropCache(); } }
+    }
+
+    private KeyShape _shape;
+
+    private float CapRadius => _shape switch { KeyShape.Square => 0.3f, KeyShape.Round => 3.6f, _ => 1.3f };
+
     public void SetTheme(DeskTheme theme)
     {
         _theme = theme;
@@ -159,7 +170,7 @@ internal sealed class DeskRenderer : IDisposable
     {
         var ctx = _gpu.Ctx;
         var cell = L.KeyQuad(k);
-        var cap = cell.Inset(0.65f);
+        var cap = cell.Inset(_shape == KeyShape.Round ? 1.1f : 0.65f);
         bool down = rig.IsKeyDown(k.Code);
         float glow = rig.KeyGlow(k.Code);
         var raise = new Vector2(0, -(down ? KeyHeight - PressDepth : KeyHeight));
@@ -172,7 +183,7 @@ internal sealed class DeskRenderer : IDisposable
 
         bool accent = Array.IndexOf(AccentKeys, k.Code) >= 0;
         RgbaColor color = accent ? _theme.Accent : _theme.Key;
-        FillQuad(cap, accent ? color.Darker(0.2f) : _theme.KeySide, 1.3f);
+        FillQuad(cap, accent ? color.Darker(0.2f) : _theme.KeySide, CapRadius);
         if (_theme.Rgb)
         {
             float hue = (time * 0.15f + k.Col / KeyboardLayout.RowUnits * 0.6f + k.Row * 0.08f) % 1f;
@@ -180,7 +191,7 @@ internal sealed class DeskRenderer : IDisposable
         }
         if (glow > 0f) color = color.Mix(_theme.KeyGlow, glow);
         var capTop = cap.Offset(raise);
-        FillQuad(capTop, color, 1.3f);
+        FillQuad(capTop, color, CapRadius);
 
         if (!_labels || k.Label.Length == 0) return;
         // Legends face the cat, so they appear rotated 180° to the viewer.
@@ -216,8 +227,9 @@ internal sealed class DeskRenderer : IDisposable
             ctx.Transform = Matrix3x2.CreateScale(scale, c) * world;
             var face = new System.Drawing.RectangleF(c.X - hw, c.Y - hh, hw * 2f, hh * 2f);
             var side = face with { Y = face.Y + 1.6f };
-            ctx.FillRoundedRectangle(new RoundedRectangle(side, 3f, 3f), B(t.KeySide, alpha));
-            ctx.FillRoundedRectangle(new RoundedRectangle(face, 3f, 3f), B(t.Key.Mix(t.KeyGlow, 0.25f), alpha));
+            float pr = _shape switch { KeyShape.Square => 0.8f, KeyShape.Round => hh, _ => 3f };
+            ctx.FillRoundedRectangle(new RoundedRectangle(side, pr, pr), B(t.KeySide, alpha));
+            ctx.FillRoundedRectangle(new RoundedRectangle(face, pr, pr), B(t.Key.Mix(t.KeyGlow, 0.25f), alpha));
             ctx.DrawText(pop.Label, word ? _popWord : _popLetter, new Rect(c.X - hw, c.Y - hh, hw * 2f, hh * 2f), B(t.Ink, 0.85f * alpha));
         }
         ctx.Transform = world;

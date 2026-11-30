@@ -20,7 +20,8 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
     private readonly AutoResetEvent _poke = new(false);
     private readonly nint _focusHook, _foregroundHook;
     private volatile bool _stop, _isPassword;
-    private int _asked, _answered;
+    // Starts out not knowing: keys stay hidden until the first answer is in.
+    private int _asked = 1, _answered;
 
     /// <summary>Skip the classic check and ask UI Automation only (for testing).</summary>
     public bool AutomationOnly { get; init; }
@@ -33,6 +34,19 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
     /// </summary>
     public bool Pending => Volatile.Read(ref _asked) != Volatile.Read(ref _answered);
 
+    /// <summary>
+    /// Keys must not be shown: the box is a password box, or what it is isn't known yet. Reads
+    /// "still waiting" before the answer, so an answer is only trusted once it is current.
+    /// </summary>
+    public bool HideKeys
+    {
+        get
+        {
+            bool pending = Pending;
+            return pending || _isPassword;
+        }
+    }
+
     /// <summary>Create on a thread with a message loop: Windows tells it when the focus moves.</summary>
     public PasswordWatch()
     {
@@ -41,6 +55,7 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
         _foregroundHook = SetWinEventHook(EventSystemForeground, EventSystemForeground, 0, &OnFocusMoved, 0, 0, OutOfContext | SkipOwnProcess);
         var thread = new Thread(Run) { IsBackground = true, Name = "MeowKey password watch" };
         thread.Start();
+        _poke.Set();
     }
 
     /// <summary>You typed or clicked: look again (and once more a moment later, in case a page changed).</summary>
@@ -70,10 +85,16 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
             bool poked = _poke.WaitOne(followUp ? 700 : Timeout.Infinite);
             if (_stop) break;
             int asked = Volatile.Read(ref _asked);
-            bool answer;
-            try { answer = Check(uia); }
-            catch { answer = true; }
-            _isPassword = answer;
+            // A box Windows can't say anything about is asked about twice more before it counts
+            // as an ordinary box (else the cat could never type along in such an app).
+            bool? answer = null;
+            for (int attempt = 0; attempt < 3 && answer is null && !_stop; attempt++)
+            {
+                if (attempt > 0) Thread.Sleep(80);
+                try { answer = Check(uia); }
+                catch { answer = null; }
+            }
+            _isPassword = answer ?? false;
             Volatile.Write(ref _answered, asked);
             followUp = poked;
             Thread.Sleep(asked != Volatile.Read(ref _asked) ? 0 : 120);
@@ -81,7 +102,8 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
         if (uia != null) ((delegate* unmanaged[Stdcall]<void*, uint>)(*(void***)uia)[ReleaseSlot])(uia);
     }
 
-    private bool Check(void* uia)
+    /// <returns>Whether the focused box is a password box; null when Windows couldn't say.</returns>
+    private bool? Check(void* uia)
     {
         nint window = GetForegroundWindow();
         if (window == 0) return false;
@@ -100,15 +122,44 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
             }
         }
 
-        if (uia == null) return false;
+        if (uia == null) return null;
         void* element = null;
         var table = *(void***)uia;
-        if (((delegate* unmanaged[Stdcall]<void*, void**, int>)table[FocusedElement])(uia, &element) < 0 || element == null) return false;
+        if (((delegate* unmanaged[Stdcall]<void*, void**, int>)table[FocusedElement])(uia, &element) < 0 || element == null) return null;
         int isPassword = 0;
         var et = *(void***)element;
         int hr = ((delegate* unmanaged[Stdcall]<void*, int*, int>)et[CurrentIsPassword])(element, &isPassword);
         ((delegate* unmanaged[Stdcall]<void*, uint>)et[ReleaseSlot])(element);
-        return hr >= 0 && isPassword != 0;
+        return hr >= 0 ? isPassword != 0 : null;
+    }
+
+    /// <summary>For testing: what UI Automation says has the focus (control type, class, name).</summary>
+    public static string DescribeFocus()
+    {
+        CoInitializeEx(0, 0);
+        void* uia = null;
+        var clsid = new Guid("ff48dba4-60ef-4201-aa87-54103eef594e");
+        var iid = new Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee");
+        if (CoCreateInstance(&clsid, 0, 1, &iid, &uia) < 0) return "no automation";
+        void* element = null;
+        var table = *(void***)uia;
+        if (((delegate* unmanaged[Stdcall]<void*, void**, int>)table[FocusedElement])(uia, &element) < 0 || element == null) return "no focus";
+        var et = *(void***)element;
+        int type = 0, pw = 0;
+        ((delegate* unmanaged[Stdcall]<void*, int*, int>)et[21])(element, &type);
+        ((delegate* unmanaged[Stdcall]<void*, int*, int>)et[CurrentIsPassword])(element, &pw);
+        string cls = Text(element, 30), name = Text(element, 23);
+        return $"type {type} class '{cls}' name '{name}' password {pw}";
+    }
+
+    private static string Text(void* element, int slot)
+    {
+        char* b = null;
+        ((delegate* unmanaged[Stdcall]<void*, char**, int>)(*(void***)element)[slot])(element, &b);
+        if (b == null) return "";
+        string r = new(b);
+        SysFreeString(b);
+        return r;
     }
 
     public void Dispose()
@@ -132,6 +183,7 @@ internal sealed unsafe partial class PasswordWatch : IDisposable
     [LibraryImport("ole32.dll")] private static partial int CoInitializeEx(nint reserved, uint coInit);
     [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(Guid* clsid, nint outer, uint context, Guid* iid, void** obj);
     [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();
+    [LibraryImport("oleaut32.dll")] private static partial void SysFreeString(char* s);
     [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint hwnd, out uint process);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetGUIThreadInfo(uint thread, GuiThreadInfo* info);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] private static partial int GetClassNameW(nint hwnd, char* name, int max);

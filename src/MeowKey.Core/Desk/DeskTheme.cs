@@ -2,6 +2,9 @@ using MeowKey.Core.Cat;
 
 namespace MeowKey.Core.Desk;
 
+/// <summary>Shape of the key caps: rounded squares, sharp squares, or round typewriter keys.</summary>
+public enum KeyShape : byte { Classic, Square, Round }
+
 /// <summary>Colours of the keyboard and mouse.</summary>
 public sealed record DeskTheme
 {
@@ -82,4 +85,39 @@ public sealed record DeskTheme
     public static IReadOnlyList<DeskTheme> Presets { get; } = [Charcoal, Cream, Midnight, Sakura, Mint, Gamer];
 
     public static DeskTheme ById(string? id) => Presets.FirstOrDefault(t => t.Id == id) ?? Charcoal;
+
+    /// <summary>The keyboard the user put together: their own colour for every part.</summary>
+    public static DeskTheme FromCustom(CustomKeyboard c)
+    {
+        static RgbaColor Parse(string? hex, RgbaColor fallback)
+        {
+            try { return hex is null ? fallback : RgbaColor.FromHex(hex); }
+            catch (FormatException) { return fallback; }
+        }
+        var key = Parse(c.Keys, Charcoal.Key);
+        return new DeskTheme
+        {
+            Id = "custom",
+            KeyboardCase = Parse(c.Body, Charcoal.KeyboardCase),
+            Key = key,
+            KeySide = key.Darker(0.18f),
+            Accent = Parse(c.Accent, Charcoal.Accent),
+            KeyGlow = Parse(c.Glow, Charcoal.KeyGlow),
+            MouseBody = Parse(c.Mouse, Charcoal.MouseBody),
+            Ink = Parse(c.Letters, Charcoal.Ink),
+            Rgb = c.Rainbow,
+        };
+    }
+}
+
+/// <summary>Colours of a keyboard the user designed, as #RRGGBB.</summary>
+public sealed class CustomKeyboard
+{
+    public string Body { get; set; } = "#2B2C30";
+    public string Keys { get; set; } = "#F4F1EA";
+    public string Letters { get; set; } = "#3A3A40";
+    public string Accent { get; set; } = "#F2A65A";
+    public string Glow { get; set; } = "#FFC86B";
+    public string Mouse { get; set; } = "#F4F1EA";
+    public bool Rainbow { get; set; }
 }

@@ -24,7 +24,7 @@ internal static class Program
                 Thread.Sleep(200);
                 if (watch.IsPassword) yes++; else no++;
             }
-            File.WriteAllText(args[1], $"password {yes} other {no}");
+            File.WriteAllText(args[1], $"password {yes} other {no}; focus: {PasswordWatch.DescribeFocus()}");
             return 0;
         }
         if (args.Length >= 2 && args[0] == "--demo")
@@ -98,7 +98,8 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => WriteCrashLog(e.ExceptionObject as Exception);
 
         using var app = new CatApp(forcePerf: args.Contains("--perf"));
-        if (args.Contains("--settings")) app.OpenSettings();
+        int settings = Array.IndexOf(args, "--settings");
+        if (settings >= 0) app.OpenSettings(settings + 1 < args.Length && !args[settings + 1].StartsWith("--") ? args[settings + 1] : null);
         app.Run();
         return 0;
     }

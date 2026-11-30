@@ -212,6 +212,18 @@
     "fearHint": "大きな物音（マイク）、急な大きい動き（カメラ）、顔に向かって突進するポインターに驚きます。たまにだけで、なでている間は驚かず、慣れるほど減ります。",
     "passwordShy": "パスワード入力中は目をふさぐ",
     "passwordShyHint": "Windows に入力欄がパスワード欄かどうかを尋ねるだけです。キーは表示も集計も保存もされません。",
-    "notKeylogger": "MeowKey はキーロガーではありません。キーは一瞬前足を動かすだけで、入力内容が記録・保存・送信されることはありません。"
+    "notKeylogger": "MeowKey はキーロガーではありません。キーは一瞬前足を動かすだけで、入力内容が記録・保存・送信されることはありません。",
+    "theme.custom": "マイキーボード",
+    "keyShape": "キーキャップ",
+    "keyShape.classic": "角丸",
+    "keyShape.square": "四角",
+    "keyShape.round": "丸",
+    "kb.body": "本体",
+    "kb.keys": "キー",
+    "kb.letters": "文字",
+    "kb.accent": "Esc と Enter",
+    "kb.glow": "押したキー",
+    "kb.mouse": "マウス",
+    "kb.rainbow": "虹色ライト"
   }
 }

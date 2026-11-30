@@ -1,9 +1,11 @@
-using System.Diagnostics;
 using Microsoft.Win32;
 
 namespace MeowKey.Platform;
 
-/// <summary>Start-with-Windows via the per-user Run key, or a Task Scheduler entry when elevated.</summary>
+/// <summary>
+/// Start-with-Windows through the per-user Run key only, the ordinary way: no scheduled tasks and
+/// no elevation at sign-in (MeowKey doesn't need either, and both look like malware persistence).
+/// </summary>
 internal static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -11,32 +13,17 @@ internal static class Autostart
 
     private static string ExePath => Environment.ProcessPath ?? "";
 
-    public static void Apply(bool enabled, bool elevated)
+    public static void Apply(bool enabled)
     {
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(RunKey, writable: true);
-            if (enabled && !elevated) key.SetValue(Name, $"\"{ExePath}\"");
+            if (enabled) key.SetValue(Name, $"\"{ExePath}\"");
             else key.DeleteValue(Name, throwOnMissingValue: false);
         }
         catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
             // Policy may forbid it; the setting simply has no effect.
-        }
-
-        // An elevated app can't be started from the Run key without a UAC prompt; a scheduled
-        // task with highest privileges can. Creating/removing it requires admin rights.
-        if (Win32.IsUserAnAdmin())
-        {
-            string args = enabled && elevated
-                ? $"/Create /F /TN \"{Name}\" /SC ONLOGON /RL HIGHEST /TR \"\\\"{ExePath}\\\"\""
-                : $"/Delete /F /TN \"{Name}\"";
-            try
-            {
-                using var p = Process.Start(new ProcessStartInfo("schtasks.exe", args) { CreateNoWindow = true, UseShellExecute = false });
-                p?.WaitForExit(5000);
-            }
-            catch (System.ComponentModel.Win32Exception) { }
         }
     }
 

@@ -96,6 +96,14 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: dist
 
+      - name: Pack the portable version
+        shell: pwsh
+        run: |
+          # The program on its own, for those who would rather not run an installer.
+          New-Item -ItemType Directory -Force portable/MeowKey | Out-Null
+          Copy-Item dist/MeowKey.exe portable/MeowKey/
+          Compress-Archive -Path portable/MeowKey -DestinationPath dist/MeowKey-portable.zip -Force
+
       - name: Scan with Microsoft Defender
         shell: pwsh
         run: |
@@ -104,7 +112,7 @@ jobs:
           & $mp -SignatureUpdate | Out-Null
           $sig = (Get-MpComputerStatus).AntivirusSignatureVersion
           $lines = @()
-          foreach ($file in 'dist/MeowKey.exe', 'dist/MeowKey-Setup.exe') {
+          foreach ($file in 'dist/MeowKey.exe', 'dist/MeowKey-Setup.exe', 'dist/MeowKey-portable.zip') {
             & $mp -Scan -ScanType 3 -File (Resolve-Path $file).Path -DisableRemediation | Out-Null
             if ($LASTEXITCODE -eq 2) { throw "Microsoft Defender flagged $file" }
             $lines += "| $(Split-Path $file -Leaf) | no threats found |"
@@ -121,7 +129,7 @@ jobs:
           # Uploads each file and waits for the result of the engines (the free API allows 4 requests a minute).
           $headers = @{ 'x-apikey' = $env:VIRUSTOTAL_API_KEY }
           $rows = @()
-          foreach ($file in 'dist/MeowKey-Setup.exe', 'dist/MeowKey.exe') {
+          foreach ($file in 'dist/MeowKey-Setup.exe', 'dist/MeowKey.exe', 'dist/MeowKey-portable.zip') {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
             $upload = curl.exe -s --request POST --url https://www.virustotal.com/api/v3/files --header "x-apikey: $env:VIRUSTOTAL_API_KEY" --form "file=@$file" | ConvertFrom-Json
             $id = $upload.data.id
@@ -150,10 +158,11 @@ jobs:
           $notes = ".github/release-notes/$tag.md"
           $text = if (Test-Path $notes) { Get-Content $notes -Raw } else { "MeowKey $tag" }
           $hash = (Get-FileHash dist/MeowKey-Setup.exe -Algorithm SHA256).Hash
-          $text += "`n`nBuilt from this repository by the [release workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}). See the [code signing policy](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING.md).`n`n| File | SHA-256 |`n|---|---|`n| MeowKey-Setup.exe | ``$hash`` |`n"
+          $zipHash = (Get-FileHash dist/MeowKey-portable.zip -Algorithm SHA256).Hash
+          $text += "`n`nBuilt from this repository by the [release workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}). See the [code signing policy](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING.md).`n`n| File | SHA-256 |`n|---|---|`n| MeowKey-Setup.exe | ``$hash`` |`n| MeowKey-portable.zip | ``$zipHash`` |`n"
           if (Test-Path scan-results.md) { $text += Get-Content scan-results.md -Raw }
           $text | Out-File -Encoding utf8 release-notes.md
-          gh release create $tag dist/MeowKey-Setup.exe --title "MeowKey $($tag.TrimStart('v'))" --notes-file release-notes.md
+          gh release create $tag dist/MeowKey-Setup.exe dist/MeowKey-portable.zip --title "MeowKey $($tag.TrimStart('v'))" --notes-file release-notes.md
 
       - name: Show the results on the main page
         shell: pwsh

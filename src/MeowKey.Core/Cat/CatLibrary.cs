@@ -65,13 +65,15 @@ public sealed class CatLibrary
         return true;
     }
 
+    /// <summary>Characters no file name may contain on Windows, macOS or Linux (the same everywhere, so saved cats move between them).</summary>
+    private const string Forbidden = "<>:\"/\\|?*";
+
     /// <summary>Safe file name that keeps letters of any script (Persian names stay readable).</summary>
     internal static string FileName(string name)
     {
-        var invalid = Path.GetInvalidFileNameChars();
         var sb = new StringBuilder();
         foreach (char c in name)
-            sb.Append(invalid.Contains(c) || char.IsControl(c) ? '_' : c);
+            sb.Append(Forbidden.Contains(c) || char.IsControl(c) ? '_' : c);
         var s = sb.ToString().Trim().TrimEnd('.');
         if (s.Length > 60) s = s[..60];
         return s.Length == 0 ? "cat" : s;

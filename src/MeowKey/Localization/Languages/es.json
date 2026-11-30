@@ -212,6 +212,18 @@
     "fearHint": "Se asusta con un ruido fuerte (micrófono), un movimiento grande y repentino (cámara) o el puntero lanzándose hacia su cara. Solo de vez en cuando, nunca mientras lo acaricias, y menos cuando se acostumbra.",
     "passwordShy": "Taparse los ojos mientras escribes una contraseña",
     "passwordShyHint": "Solo pregunta a Windows si el cuadro es de contraseña. Tus teclas no se muestran, ni se cuentan, ni se guardan.",
-    "notKeylogger": "MeowKey no es un keylogger: cada tecla solo mueve una pata un instante. Nada de lo que escribes se registra, guarda ni envía."
+    "notKeylogger": "MeowKey no es un keylogger: cada tecla solo mueve una pata un instante. Nada de lo que escribes se registra, guarda ni envía.",
+    "theme.custom": "Mi teclado",
+    "keyShape": "Teclas",
+    "keyShape.classic": "Redondeadas",
+    "keyShape.square": "Cuadradas",
+    "keyShape.round": "Redondas",
+    "kb.body": "Carcasa",
+    "kb.keys": "Teclas",
+    "kb.letters": "Letras",
+    "kb.accent": "Esc y Enter",
+    "kb.glow": "Tecla pulsada",
+    "kb.mouse": "Ratón",
+    "kb.rainbow": "Luces arcoíris"
   }
 }

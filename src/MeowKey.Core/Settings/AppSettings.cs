@@ -42,6 +42,10 @@ public sealed class AppSettings
     /// <summary>Breed preset id or saved custom cat name.</summary>
     public string CatId { get; set; } = "domestic";
     public string DeskTheme { get; set; } = "charcoal";
+    /// <summary>The colours of the "custom" desk theme.</summary>
+    public Desk.CustomKeyboard Keyboard { get; set; } = new();
+    /// <summary>classic, square or round key caps.</summary>
+    public string KeyShape { get; set; } = "classic";
     /// <summary>Print letters on the mini keyboard's keys.</summary>
     public bool KeyLabels { get; set; }
     /// <summary>Pop each pressed key's letter up out of the keyboard.</summary>
@@ -74,6 +78,15 @@ public sealed class AppSettings
     public long LastUpdateCheck { get; set; }
 
     /// <summary>Clamps every value into its valid range.</summary>
+    /// <summary>The desk theme to draw: a preset, or the keyboard the user designed.</summary>
+    public Desk.DeskTheme CurrentDeskTheme() =>
+        DeskTheme == "custom" ? Desk.DeskTheme.FromCustom(Keyboard) : Desk.DeskTheme.ById(DeskTheme);
+
+    public Desk.KeyShape CurrentKeyShape() => KeyShape switch
+    {
+        "square" => Desk.KeyShape.Square, "round" => Desk.KeyShape.Round, _ => Desk.KeyShape.Classic,
+    };
+
     public void Sanitize()
     {
         Language = string.IsNullOrWhiteSpace(Language) ? "en" : Language.Trim().ToLowerInvariant();
@@ -87,6 +100,8 @@ public sealed class AppSettings
         if (!Hotkey.TryParse(HotkeyToggle, out _)) HotkeyToggle = "Ctrl+Alt+H";
         if (string.IsNullOrWhiteSpace(CatId)) CatId = "domestic";
         if (string.IsNullOrWhiteSpace(DeskTheme)) DeskTheme = "charcoal";
+        Keyboard ??= new();
+        if (KeyShape is not ("classic" or "square" or "round")) KeyShape = "classic";
         if (string.IsNullOrWhiteSpace(GreenColor)) GreenColor = "#00B140";
         PetName = (PetName ?? "").Trim();
         if (PetName.Length > 24) PetName = PetName[..24];

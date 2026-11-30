@@ -100,6 +100,17 @@ internal static class Snapshot
                 d.SetPawAction(Hand.Left, L0.HeadCenter + new Vector2(19f, 14f) + face, 1f, true);
                 d.SetPawAction(Hand.Right, L0.HeadCenter + new Vector2(-19f, 14f) + face, 1f, true);
             }, upright: true);
+        scene.Desk.KeyShape = KeyShape.Square;
+        Shot("42-keys-square", (_, d) => { d.OnKeyDown(0x12); }, 0.12f, light: true);
+        scene.Desk.KeyShape = KeyShape.Round;
+        Shot("43-keys-round", (_, d) => { d.OnKeyDown(0x12); }, 0.12f, light: true);
+        scene.Desk.KeyShape = KeyShape.Classic;
+        scene.Desk.SetTheme(DeskTheme.FromCustom(new CustomKeyboard
+        {
+            Body = "#3A2E5C", Keys = "#FFD6E8", Letters = "#5C2E4A", Accent = "#7FE3C4", Glow = "#FF5FA2", Mouse = "#FFD6E8",
+        }));
+        Shot("44-custom", (_, d) => { d.OnKeyDown(0x12); d.OnKeyDown(0x18); }, 0.12f, light: true);
+        scene.Desk.SetTheme(DeskTheme.Charcoal);
         Shot("37-startle", (c, _) => c.Apply(Mood(o => o with { EarBack = 1f, DilationBoost = 1f, HeadLift = 5f, TailPuff = 0.6f })), 0.4f, light: true);
 
         Sheet(dir, "20-breeds", Breeds.All.Select(b => b.Look).ToList(), 4);

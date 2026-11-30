@@ -103,7 +103,7 @@ internal sealed partial class CatApp
             case IdSounds: _s.Sounds = !_s.Sounds; break;
             case IdAutostart:
                 _s.Autostart = !_s.Autostart;
-                Autostart.Apply(_s.Autostart, _s.RunAsAdmin);
+                Autostart.Apply(_s.Autostart);
                 break;
             case IdAdmin:
                 _s.RunAsAdmin = true;

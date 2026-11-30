@@ -131,7 +131,8 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         _gpu = GpuContext.Create(_hwnd, (int)(W * _scale), (int)(H * _scale));
         _ui = new Ui(_gpu.Ctx);
         LoadEditFromApp();
-        _scene = new SceneRenderer(_gpu, _edit, DeskTheme.ById(_app.Settings.DeskTheme));
+        _scene = new SceneRenderer(_gpu, _edit, _app.Settings.CurrentDeskTheme());
+        _scene.Desk.KeyShape = _app.Settings.CurrentKeyShape();
         _desk = new DeskRig(_layout, 9);
         _desk.Struck += hand => _cat.TypingBob(hand == Hand.Left ? 1f : -1f);
         ShowWindow(_hwnd, SW_SHOW);
@@ -170,7 +171,7 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
             LoadEditFromApp();
             _scene?.Cat.SetAppearance(_edit);
         }
-        _scene?.Desk.SetTheme(DeskTheme.ById(_app.Settings.DeskTheme));
+        _scene?.Desk.SetTheme(_app.Settings.CurrentDeskTheme());
         _dirty = true;
     }
 
@@ -808,40 +809,139 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
     // Other tabs
     // ======================================================================================
 
+    private static readonly string[] KeyboardParts = ["kb.body", "kb.keys", "kb.letters", "kb.accent", "kb.glow", "kb.mouse"];
+    private static readonly string[] KeyShapes = ["classic", "square", "round"];
+    private int _kbPart;
+    private Vector3 _kbHsv = new(0f, 0f, 0.2f);
+    private bool _kbSynced;
+
+    private static string PartColor(CustomKeyboard k, int part) => part switch
+    {
+        0 => k.Body, 1 => k.Keys, 2 => k.Letters, 3 => k.Accent, 4 => k.Glow, _ => k.Mouse,
+    };
+
+    private static void SetPartColor(CustomKeyboard k, int part, string hex)
+    {
+        switch (part)
+        {
+            case 0: k.Body = hex; break;
+            case 1: k.Keys = hex; break;
+            case 2: k.Letters = hex; break;
+            case 3: k.Accent = hex; break;
+            case 4: k.Glow = hex; break;
+            default: k.Mouse = hex; break;
+        }
+    }
+
+    private static RgbaColor Hex(string hex)
+    {
+        try { return RgbaColor.FromHex(hex); }
+        catch (FormatException) { return new RgbaColor(0.5f, 0.5f, 0.5f); }
+    }
+
+    /// <summary>Shows the user's own keyboard on the cat's desk and in the preview, and keeps it.</summary>
+    private void UseCustomKeyboard()
+    {
+        _app.SetDeskTheme("custom");
+        _scene!.Desk.SetTheme(_app.Settings.CurrentDeskTheme());
+        _dirty = true;
+    }
+
     private void DrawDeskTab(Ui ui)
     {
         Title(ui, "desk");
         var s = _app.Settings;
-        ui.Label(ui.R(ContentX, 66, ContentW, 30), Strings.T("theme"), 14, Ui.Muted, bold: true);
-        var themes = DeskTheme.Presets;
+        ui.Label(ui.R(ContentX, 62, ContentW, 28), Strings.T("theme"), 14, Ui.Muted, bold: true);
+        var themes = DeskTheme.Presets.Append(DeskTheme.FromCustom(s.Keyboard)).ToList();
         for (int i = 0; i < themes.Count; i++)
         {
             var t = themes[i];
-            var r = ui.R(ContentX + i * 132, 100, 124, 120);
+            var r = ui.R(ContentX + i % 4 * 162, 92 + i / 4 * 100, 152, 92);
             if (ui.Card("theme." + t.Id, r, Strings.T("theme." + t.Id), s.DeskTheme == t.Id, d =>
             {
-                ui.Fill(new RectF(d.X + 6, d.Y + 46, d.W - 12, 10), new RgbaColor(0, 0, 0, 0.08f), 5);
-                ui.Fill(new RectF(d.X + 14, d.Y + 24, d.W - 52, 28), t.KeyboardCase, 6);
-                ui.Fill(new RectF(d.Right - 30, d.Y + 26, 16, 22), t.MouseBody, 8);
-                ui.Fill(new RectF(d.X + 22, d.Y + 32, 18, 8), t.KeyGlow, 2);
+                ui.Fill(new RectF(d.X + 10, d.Y + 44, d.W - 20, 8), new RgbaColor(0, 0, 0, 0.08f), 4);
+                ui.Fill(new RectF(d.X + 18, d.Y + 16, d.W - 62, 30), t.KeyboardCase, 6);
+                for (int k = 0; k < 4; k++)
+                    ui.Fill(new RectF(d.X + 24 + k * ((d.W - 74) / 4f), d.Y + 22, (d.W - 74) / 4f - 4, 8), k == 1 ? t.KeyGlow : t.Key, 2);
+                ui.Fill(new RectF(d.X + 24, d.Y + 34, d.W - 74, 8), t.Key, 2);
+                ui.Fill(new RectF(d.Right - 36, d.Y + 18, 16, 24), t.MouseBody, 8);
             }))
             {
                 _app.SetDeskTheme(t.Id);
-                _scene!.Desk.SetTheme(t);
+                _scene!.Desk.SetTheme(s.CurrentDeskTheme());
+                if (t.Id == "custom") _kbHsv = Ui.ToHsv(Hex(PartColor(s.Keyboard, _kbPart)));
                 _dirty = true;
             }
         }
-        bool left = s.LeftHanded;
-        if (ui.Toggle("mouseLeft", ContentX, 240, 420, Strings.T("mouseLeft"), ref left)) { s.LeftHanded = left; Changed(); }
-        bool labels = s.KeyLabels;
-        if (ui.Toggle("keyLabels", ContentX, 280, 420, Strings.T("keyLabels"), ref labels))
+
+        float y = 300;
+        ui.Label(ui.R(ContentX, y + 2, 150, 30), Strings.T("keyShape"), 13);
+        for (int i = 0; i < KeyShapes.Length; i++)
+        {
+            if (ui.Button("shape." + KeyShapes[i], ui.R(ContentX + 150 + i * 122, y, 114, 32), Strings.T("keyShape." + KeyShapes[i]), s.KeyShape == KeyShapes[i]))
+            {
+                s.KeyShape = KeyShapes[i];
+                _scene!.Desk.KeyShape = s.CurrentKeyShape();
+                Changed();
+            }
+        }
+        y += 44;
+        bool left = s.LeftHanded, labels = s.KeyLabels, pops = s.KeyPops;
+        if (ui.Toggle("mouseLeft", ContentX, y, 310, Strings.T("mouseLeft"), ref left)) { s.LeftHanded = left; Changed(); }
+        if (ui.Toggle("keyLabels", ContentX + 330, y, 310, Strings.T("keyLabels"), ref labels))
         {
             s.KeyLabels = labels;
             _scene!.Desk.ShowLabels = labels;
             Changed();
         }
-        bool pops = s.KeyPops;
-        if (ui.Toggle("keyPops", ContentX, 320, 420, Strings.T("keyPops"), ref pops)) { s.KeyPops = pops; Changed(); }
+        y += 38;
+        if (ui.Toggle("keyPops", ContentX, y, 310, Strings.T("keyPops"), ref pops)) { s.KeyPops = pops; Changed(); }
+        y += 48;
+        if (s.DeskTheme != "custom") return;
+
+        // My keyboard: pick a part, then its colour.
+        var kb = s.Keyboard;
+        if (!_kbSynced)
+        {
+            _kbHsv = Ui.ToHsv(Hex(PartColor(kb, _kbPart)));
+            _kbSynced = true;
+        }
+        for (int i = 0; i < KeyboardParts.Length; i++)
+        {
+            var row = ui.R(ContentX, y + i * 29, 250, 26);
+            if (ui.Button("kbpart." + i, row, "", _kbPart == i))
+            {
+                _kbPart = i;
+                _kbHsv = Ui.ToHsv(Hex(PartColor(kb, i)));
+            }
+            ui.Swatch("kbsw." + i, ui.R(ContentX + 8, y + i * 29 + 4, 18, 18), Hex(PartColor(kb, i)), false);
+            ui.Label(ui.R(ContentX + 34, y + i * 29, 210, 26), Strings.T(KeyboardParts[i]), 12);
+        }
+        bool rainbow = kb.Rainbow;
+        if (ui.Toggle("kbRainbow", ContentX, y + KeyboardParts.Length * 29 + 4, 250, Strings.T("kb.rainbow"), ref rainbow))
+        {
+            kb.Rainbow = rainbow;
+            UseCustomKeyboard();
+            _app.SaveSettings();
+        }
+        var pick = ui.R(ContentX + 270, y, 200, 150);
+        if (ui.ColorPicker("kbpicker", pick, ref _kbHsv))
+        {
+            SetPartColor(kb, _kbPart, DeskRenderer.Hsv(_kbHsv.X, _kbHsv.Y, _kbHsv.Z).ToHex());
+            UseCustomKeyboard();
+            _app.SaveSettings();
+        }
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            var r = ui.R(ContentX + 270 + i % 8 * 26, y + 158 + i / 8 * 26, 22, 22);
+            if (ui.Swatch("kbpal." + i, r, Palette[i], PartColor(kb, _kbPart) == Palette[i].ToHex()))
+            {
+                _kbHsv = Ui.ToHsv(Palette[i]);
+                SetPartColor(kb, _kbPart, Palette[i].ToHex());
+                UseCustomKeyboard();
+                _app.SaveSettings();
+            }
+        }
     }
 
     private void DrawDisplayTab(Ui ui)
@@ -1088,7 +1188,7 @@ internal sealed unsafe partial class SettingsWindow : IDisposable
         if (ui.Toggle("autostart", ContentX, 130 + gy, 470, Strings.T("autostart"), ref auto))
         {
             s.Autostart = auto;
-            Autostart.Apply(auto, s.RunAsAdmin);
+            Autostart.Apply(auto);
             Changed();
         }
         bool admin = IsUserAnAdmin();

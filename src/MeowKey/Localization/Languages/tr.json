@@ -212,6 +212,18 @@
     "fearHint": "Yüksek bir patlamadan (mikrofon), ani büyük bir hareketten (kamera) veya imlecin yüzüne doğru hızla gelmesinden ürker. Yalnızca arada bir, sevilirken asla, alıştıkça da daha az.",
     "passwordShy": "Parola yazarken gözlerini kapatsın",
     "passwordShyHint": "Windows'a yalnızca kutunun parola kutusu olup olmadığını sorar. Tuşlarınız gösterilmez, sayılmaz, saklanmaz.",
-    "notKeylogger": "MeowKey bir tuş kaydedici değildir: her tuş yalnızca bir an pati oynatır. Yazdığınız hiçbir şey kaydedilmez, saklanmaz veya gönderilmez."
+    "notKeylogger": "MeowKey bir tuş kaydedici değildir: her tuş yalnızca bir an pati oynatır. Yazdığınız hiçbir şey kaydedilmez, saklanmaz veya gönderilmez.",
+    "theme.custom": "Klavyem",
+    "keyShape": "Tuş başlıkları",
+    "keyShape.classic": "Yuvarlatılmış",
+    "keyShape.square": "Kare",
+    "keyShape.round": "Yuvarlak",
+    "kb.body": "Gövde",
+    "kb.keys": "Tuşlar",
+    "kb.letters": "Harfler",
+    "kb.accent": "Esc ve Enter",
+    "kb.glow": "Basılan tuş",
+    "kb.mouse": "Fare",
+    "kb.rainbow": "Gökkuşağı ışıkları"
   }
 }

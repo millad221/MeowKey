@@ -2,7 +2,7 @@
 ; Build with:  ./build.ps1 -Installer
 
 #define AppName "MeowKey"
-#define AppVersion "1.6.1"
+#define AppVersion "1.7.0"
 #define AppExe "MeowKey.exe"
 
 [Setup]
@@ -134,7 +134,6 @@ Filename: "{app}\{#AppExe}"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "KillMeowKey"
-Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN MeowKey"; Flags: runhidden; RunOnceId: "DeleteTask"
 
 [Code]
 // Close a running cat before files are replaced.

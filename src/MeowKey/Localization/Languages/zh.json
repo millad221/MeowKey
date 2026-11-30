@@ -212,6 +212,18 @@
     "fearHint": "听到巨响（麦克风）、看到突然的大动作（摄像头）或指针猛冲向它的脸时会受惊。只是偶尔，抚摸时绝不会，习惯后也会越来越少。",
     "passwordShy": "输入密码时捂住眼睛",
     "passwordShyHint": "它只询问 Windows 当前输入框是否为密码框。你的按键不会被显示、计数或保留。",
-    "notKeylogger": "MeowKey 不是键盘记录器：每次按键只会让爪子动一下。你输入的任何内容都不会被记录、保存或发送。"
+    "notKeylogger": "MeowKey 不是键盘记录器：每次按键只会让爪子动一下。你输入的任何内容都不会被记录、保存或发送。",
+    "theme.custom": "我的键盘",
+    "keyShape": "键帽",
+    "keyShape.classic": "圆角",
+    "keyShape.square": "方形",
+    "keyShape.round": "圆形",
+    "kb.body": "外壳",
+    "kb.keys": "按键",
+    "kb.letters": "字母",
+    "kb.accent": "Esc 和 Enter",
+    "kb.glow": "按下的键",
+    "kb.mouse": "鼠标",
+    "kb.rainbow": "彩虹灯光"
   }
 }
