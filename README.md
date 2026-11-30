@@ -101,9 +101,9 @@ Every release is also scanned for viruses on the build machine, with Microsoft D
 ### Antivirus results for the latest release
 
 <!-- scan-results:start -->
-**[MeowKey 1.7.0](https://github.com/millad221/MeowKey/releases/tag/v1.7.0)**
+**[MeowKey 1.7.1](https://github.com/millad221/MeowKey/releases/tag/v1.7.1)**
 
-Scanned by Microsoft Defender with signatures 1.463.538.0, updated just before the scan (2026-11-30 09:16 UTC).
+Scanned by Microsoft Defender with signatures 1.463.538.0, updated just before the scan (2026-11-30 09:26 UTC).
 
 | File | Result |
 |---|---|
@@ -116,9 +116,9 @@ Also checked by about 70 antivirus engines on VirusTotal:
 
 | File | Result | Report |
 |---|---|---|
-| MeowKey-Setup.exe | 3 of 65 engines flagged it | [full report](https://www.virustotal.com/gui/file/49a492fbc6816b8b91a830f9f1f0954e0bd59dac1cabd0646b033571f36754b1) |
-| MeowKey.exe | 0 of 68 engines flagged it | [full report](https://www.virustotal.com/gui/file/ad80738a7467f8af04e20f32b1aadc087e7eadc189f6cf5584a0a4e040f63848) |
-| MeowKey-portable.zip | 0 of 67 engines flagged it | [full report](https://www.virustotal.com/gui/file/df1508b4f14ce3ef4babb4aec99ca29d7b1ad64f07079b700793411415289fcd) |
+| MeowKey-Setup.exe | 3 of 68 engines flagged it | [full report](https://www.virustotal.com/gui/file/965e498f520913c9796c74f2026a08bf7d1737345ba9f092e12a939f920626c5) |
+| MeowKey.exe | 1 of 68 engines flagged it | [full report](https://www.virustotal.com/gui/file/f09746f5b7b2c7e05069d466adaa836387015935c0eb7e0659fe6424b7f1e646) |
+| MeowKey-portable.zip | 0 of 67 engines flagged it | [full report](https://www.virustotal.com/gui/file/492c2046b70d940119ad659be1849c7351193e34ea3274e9746e5e0999f08ce9) |
 <!-- scan-results:end -->
 
 ## Build from source
