@@ -77,6 +77,8 @@ internal sealed unsafe partial class CatApp : IInputSink, ICatWindowHost, IDispo
         _s = SettingsStore.Load(_settingsPath);
         if (firstRun && Autostart.InstallerLanguage() is { } lang) _s.Language = lang;
         if (!Strings.Exists(_s.Language)) _s.Language = Strings.DefaultLanguage;
+        // An old elevated sign-in task becomes an ordinary Run entry.
+        if (Autostart.RemoveOldElevatedTask()) Autostart.Apply(true);
         _s.Autostart = Autostart.IsEnabled(); // the installer may have turned it on
         Strings.Language = _s.Language;
         var look = _library.Resolve(_s.CatId);
