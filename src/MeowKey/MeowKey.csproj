@@ -16,7 +16,7 @@
     <!-- SharpGen.Runtime (Vortice) reports IL2104; verified harmless under NativeAOT in spike -->
     <NoWarn>$(NoWarn);IL2104</NoWarn>
     <AssemblyName>MeowKey</AssemblyName>
-    <Version>1.7.0</Version>
+    <Version>1.7.1</Version>
     <Product>MeowKey</Product>
     <Company>MeowKey</Company>
     <Description>MeowKey - a desktop cat that keeps you company while you type</Description>
